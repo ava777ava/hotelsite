@@ -12,6 +12,7 @@ import { viewCleaning } from './cleaning.js';
 import { $app, G, ROLE, SOURCE, addDays, api, applyTheme, can, closeDrawer, closeModal, fmtShort, h, icon, openDrawer, openModal, qs, setOffline, state, store, todayISO } from './core.js';
 import { viewExpenses } from './finance.js';
 import { viewGuests } from './guests.js';
+import { viewResidents } from './residents.js';
 import { viewHousehold } from './household.js';
 import { viewIntegrations } from './integrations.js';
 import { viewHelp } from './help.js';
@@ -34,6 +35,7 @@ export const ROUTES = {
   household: { title: 'Хозяйство', icon: 'box', view: viewHousehold, group: 'work', module: 'household' },
   bookings: { title: 'Брони', icon: 'list', view: viewBookings, role: 'manager', group: 'work' },
   guests: { title: 'Гости', icon: 'users', view: viewGuests, role: 'manager', group: 'work' },
+  residents: { title: 'Журнал проживания', icon: 'list', view: viewResidents, role: 'owner', group: 'work' },
   reviews: { title: 'Отзывы', icon: 'stats', view: viewReviews, role: 'manager', group: 'work', module: 'autopilot' },
   rates: { title: 'Цены', icon: 'rates', view: viewRates, role: 'manager', group: 'money' },
   autoprice: { title: 'Автоцены', icon: 'rates', view: viewAutoprice, role: 'manager', group: 'money', module: 'autoprice' },
@@ -56,7 +58,7 @@ export const ROUTES = {
 export const moduleOn = (d) => !d.module || state.me.role === 'landlord' || (state.me.modules || []).includes(d.module);
 export const routeVisible = (d) => moduleOn(d) && (d.roles ? d.roles.includes(state.me.role) : (state.me.role === 'landlord' ? !!d.landlord : (!d.role || can(d.role))));
 export const NAV_GROUPS = [['work', 'Работа'], ['money', 'Деньги'], ['setup', 'Настройка']];
-export const MOBILE_ORDER = ['board', 'today', 'cleaning', 'bookings', 'tasks', 'household', 'guests', 'reviews', 'autopilot', 'expenses', 'channels', 'notifications', 'settings', 'integrations', 'billing', 'rates', 'autoprice', 'analytics', 'stats', 'ownerreport', 'audit', 'help', 'profile'];
+export const MOBILE_ORDER = ['board', 'today', 'cleaning', 'bookings', 'tasks', 'household', 'guests', 'residents', 'reviews', 'autopilot', 'expenses', 'channels', 'notifications', 'settings', 'integrations', 'billing', 'rates', 'autoprice', 'analytics', 'stats', 'ownerreport', 'audit', 'help', 'profile'];
 export const LANDLORD_ORDER = ['ownerreport', 'board', 'help', 'profile'];
 export const currentRoute = () => { const home = { housekeeper: 'cleaning', landlord: 'ownerreport' }[state.me?.role] || (window.innerWidth < 860 && can('manager') ? 'today' : 'board'); const r = location.hash.replace(/^#\/?/, '').split('?')[0] || home; return ROUTES[r] ? r : home; };
 

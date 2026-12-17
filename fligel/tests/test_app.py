@@ -2638,3 +2638,37 @@ class SecurityFollowUpTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResidentTests(Base):
+    def test_journal(self):
+        from unittest.mock import patch
+        from cryptography.fernet import Fernet
+        from app.api.residents import candidates
+        from zipfile import ZipFile
+        from io import BytesIO
+        self.assertEqual(candidates("СМИРНОВ\nИВАН\nМУЖ 12.04.1990")["birth"], "1990-04-12")
+        a = self.register("journal@example.ru")
+        b = self.register("journal2@example.ru")
+        bid = self.book(a, a["rooms"][0], d(-2), d(3), guests_count=2).json()["id"]
+        path = "/api/residents/" + bid
+        url = f"/api/residents?property_id={a['prop']['id']}&from={d(-1)}&to={d(2)}"
+        data = {"name":"=Тест", "country":"РФ", "arrival":d(-1)}
+        with patch.dict(os.environ, RESIDENT_KEY=Fernet.generate_key().decode()):
+            self.assertEqual(self.client.post(path, headers=b["h"], json=data).status_code, 404)
+            self.assertEqual(self.client.get(url, headers=b["h"]).json(), [])
+            def save(**kw):
+                return self.client.post(path, headers=a["h"], json={**data, **kw})
+            self.assertEqual(save(arrival=d(1)).status_code, 422)
+            self.assertEqual(save().status_code, 200)
+            self.assertEqual(save(name="Второй").status_code, 200)
+            self.assertEqual(save().status_code, 409)
+            people = self.client.get(url, headers=a["h"]).json()[0]["people"]
+            self.assertEqual(len(people), 2)
+            self.assertEqual(save(**dict(people[0], departure=d(0))).status_code, 200)
+            self.assertEqual(save(**people[0]).status_code, 409)
+            result = self.client.get(url+"&xlsx=1", headers=a["h"])
+            with ZipFile(BytesIO(result.content)) as z:
+                self.assertIn("=Тест", z.read("xl/sharedStrings.xml").decode())
+                self.assertNotIn(b"<f>", z.read("xl/worksheets/sheet1.xml"))
+            self.assertEqual(save(**people[1], remove=True).status_code, 200)

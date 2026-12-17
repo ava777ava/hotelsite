@@ -17,7 +17,7 @@ log = logging.getLogger("fligel.api")
 
 # В публичной демо-версии (песочнице) отключено то, что могло бы навредить другим посетителям или сервису:
 # смена пароля, удаление и выгрузка аккаунта, сотрудники, подключение площадок и мессенджеров, счета, ключи API, загрузка файлов
-DEMO_BLOCKED = [("POST", r"^/api/auth/change-password$"), ("POST", r"^/api/account/delete$"), ("GET", r"^/api/account/export$"),
+DEMO_BLOCKED = [(m, r"^/api/residents") for m in ("GET", "POST", "DELETE")] + [("POST", r"^/api/auth/change-password$"), ("POST", r"^/api/account/delete$"), ("GET", r"^/api/account/export$"),
                 ("POST", r"^/api/users$"), ("DELETE", r"^/api/users/"), ("POST", r"^/api/feeds"), ("DELETE", r"^/api/feeds/"),
                 ("PUT", r"^/api/channels/export-mode$"), ("POST", r"^/api/notify/"), ("POST", r"^/api/telegram/(link|unlink)$"),
                 ("POST", r"^/api/billing"), ("POST", r"^/api/keys"), ("DELETE", r"^/api/keys/"), ("POST", r"^/api/webhooks"),

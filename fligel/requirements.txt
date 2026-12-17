@@ -4,3 +4,7 @@ uvicorn[standard]==0.46.0
 psycopg[binary,pool]==3.2.3
 httpx==0.28.1
 PyJWT==2.12.1
+
+cryptography==51.0.1
+xlsxwriter==3.3.6
+pillow==13.0.0
