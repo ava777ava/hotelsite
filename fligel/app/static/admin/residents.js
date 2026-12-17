@@ -74,7 +74,7 @@ export async function viewResidents(main) {
   const el = (cls, ...children) => h('div', {class: cls}, ...children);
   const date = title => h('input', {class:'input', type:'date', value:todayISO(), 'aria-label':title});
   const from = date('Начало'), to = date('Конец');
-  const search = h('input', {class:'input search-field', type:'search', placeholder:'Имя или номер комнаты', 'aria-label':'Поиск'});
+  const search = h('input', {class:'input search-field', type:'search', placeholder:'Имя или номер', 'aria-label':'Поиск'});
   const list = el('stayList'), tabs = el('type-filter stayChips'), summary = el('pill none num');
   const property = state.propertyId;
   let filter = 0, rows = [], request = 0, url;
