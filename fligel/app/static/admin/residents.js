@@ -16,7 +16,7 @@ async function recognize(file) {
   return api('POST', '/api/residents/scan', { image });
 }
 
-function editor(b, p, reload) {
+function editor(b, p, reload, leaving = false) {
   const f = {};
   const field = (key, label, type = 'text', initial = '') => {
     f[key] = h('input', { class: 'input', type, autocomplete: 'off', value: p[key] ?? initial, maxlength: 160 });
@@ -43,10 +43,15 @@ function editor(b, p, reload) {
   const body = h('div', { style: { display: 'grid', gap: '12px', gridTemplateColumns: 'minmax(0,1fr)' } },
     h('p', {}, 'Только при законном основании. В кадре оставьте ФИО и дату рождения паспорта РФ. Фото обрабатывается на сервере Флигеля. Проверьте также галерею телефона.'),
     photo, scan, message, field('name', 'ФИО как в документе *'), field('country', 'Гражданство или «Без гражданства» *'),
-    field('arrival', 'Фактический заезд *', 'date', todayISO()), field('departure', 'Фактический выезд (при выбытии)', 'date'),
-    h('small', {}, 'Дополнительные сведения заполняйте только при необходимости.'),
+    field('arrival', 'Фактический заезд *', 'date', todayISO()), field('departure', 'Выезд по факту', 'date'),
+    h('details', {}, h('summary', {}, 'Дата рождения и документ'),
     field('birth', 'Дата рождения', 'date'), field('kind', 'Вид документа, например «Паспорт РФ»'),
-    field('number', 'Серия и номер'), h('label', {}, verified, ' Сверено с документом'));
+    field('number', 'Серия и номер')), h('label', {}, verified, ' Сверено с документом'));
+  body.className = 'stayForm';
+  if (leaving) f.departure.value = todayISO();
+  if (p.birth || p.number || p.kind) body.querySelector('details').open = true;
+
+  scan.addEventListener('click', () => body.querySelector('details').open = true);
   body.oninput = e => { if (e.target !== verified) verified.checked = false; };
   async function submit(remove) {
     if (remove && !confirm('Удалить запись из внутреннего журнала?')) return;
@@ -60,53 +65,80 @@ function editor(b, p, reload) {
     } catch (err) { toast(err.message); }
     finally { save.disabled = false; }
   }
-  const save = button('Сохранить', () => submit(false), 'primary');
-  openDrawer('Номер ' + b.room, body, h('div', { class: 'board-tools' },
+  const save = button(leaving ? 'Подтвердить выезд' : p.id ? 'Сохранить изменения' : 'Заселить гостя', () => submit(false), 'primary');
+  openDrawer((leaving ? 'Выезд' : p.id ? 'Карточка гостя' : 'Заселение') + ' · № ' + b.room, body, h('div', { class: 'board-tools' },
     p.id ? button('Удалить', () => submit(true)) : null, save), { guard: true });
 }
 
 export async function viewResidents(main) {
-  const dateInput = title => h('input', { type: 'date', class: 'input', value: todayISO(), 'aria-label': title });
-  const from = dateInput('Начало'), to = dateInput('Конец');
-  const list = h('div', { style: { display: 'grid', gap: '12px', gridTemplateColumns: 'minmax(0,1fr)' } });
+  const el = (cls, ...children) => h('div', {class: cls}, ...children);
+  const date = title => h('input', {type:'date', value:todayISO(), 'aria-label':title});
+  const from = date('Начало'), to = date('Конец');
+  const search = h('input', {type:'search', placeholder:'Имя или номер комнаты', 'aria-label':'Поиск'});
+  const list = el('stayList'), tabs = el('stayTabs'), summary = el('staySummary');
   const property = state.propertyId;
-  let ticket = 0;
-  async function load() {
-    const current = ++ticket;
-    const url = '/api/residents?' + qs({ property_id: property, from: from.value, to: to.value });
-    list.textContent = 'Загрузка…';
-    try {
-      const rows = await api('GET', url);
-      if (current !== ticket) return;
-      list.replaceChildren();
-      if (!rows.length) { list.textContent = 'За этот период нет подтверждённых броней или записей.'; return; }
-      const total = rows.reduce((n, b) => n + b.people.length, 0);
-      if (total) list.append(button('Скачать Excel · ' + total, () => {
-        if (confirm('В файле будут персональные данные без шифрования. Скачать?')) downloadCsv(url + '&xlsx=1', 'Проживание.xlsx');
-      }));
-      for (const b of rows) {
-        const card = h('div', { class: 'card', style: { padding: '16px', overflowWrap: 'anywhere' } },
-          h('strong', {}, '№ ' + b.room + ' · ' + (b.guest_name || 'Без имени')),
-          h('p', {}, dateText(b.check_in) + ' — ' + dateText(b.check_out) + ' · Внесено ' + b.people.length + ' из ' + b.guests_count));
-        for (const p of b.people) {
-          card.append(h('p', {}, button(p.name + ' · Изменить', () => editor(b, p, load), 'small'),
-            ' ' + dateText(p.arrival) + (p.departure ? ' — ' + dateText(p.departure) : ' · Выезд не отмечен')));
-        }
-        if (b.status !== 'confirmed') card.append('Проверьте статус брони');
-        else if (b.people.length < b.guests_count && b.check_in <= todayISO()) card.append(button('Добавить проживающего', () => editor(b, {}, load), 'primary'));
-        list.append(card);
-      }
-    } catch (err) { if (current === ticket) list.textContent = err.message; }
+  let filter = 0, rows = [], request = 0, url;
+  const exportBtn = button('↓  Скачать Excel', () => {
+    if (confirm('Скачать записи за выбранный период по всем номерам? Файл содержит персональные данные.')) downloadCsv(url+'&xlsx=1','Проживание.xlsx');
+  });
+  const short = s => new Date(s+'T12:00').toLocaleDateString('ru',{day:'numeric',month:'short'}).replace('.','');
+  function render() {
+    const missing = b => Math.max(0,b.guests_count-b.people.length);
+    const due = b => b.check_out<=todayISO() && b.people.some(p=>!p.departure);
+    const groups = [rows,rows.filter(missing),rows.filter(due),rows.filter(b=>b.people.length && b.people.every(p=>p.departure) && !missing(b))];
+    const n = rows.reduce((sum,b)=>sum+missing(b),0);
+    summary.textContent = n ? 'Осталось заселить: ' + n : 'Все гости внесены';
+    if (!rows.length) summary.textContent='Броней за этот период нет';
+    if (!groups[filter].length) filter=0;
+    tabs.replaceChildren(...['Все номера','Заселение','К выезду','Выехали'].map((t,i)=>{
+      const btn=button(t+'  '+groups[i].length,()=>{filter=i;render();},filter===i?'chosen':'');
+      btn.disabled=!groups[i].length;
+      return btn;
+    }));
+    exportBtn.disabled=!rows.some(b=>b.people.length);
+    const query=search.value.trim().toLowerCase();
+    list.replaceChildren();
+    for (const b of groups[filter].filter(b=>[b.room,b.guest_name,...b.people.map(p=>p.name)].join(' ').toLowerCase().includes(query))
+      .sort((a,b)=>Number(!!missing(b))-Number(!!missing(a)) || Number(due(b))-Number(due(a)))) {
+      const people=el('stayPeople');
+      const done=b.people.length && b.people.every(p=>p.departure) && !missing(b);
+      const add = missing(b)>0 && b.status==='confirmed' && b.check_in<=todayISO();
+      const card=el('stayRow',el('roomNo',b.room),el('stayWho',h('strong',{},b.guest_name||'Бронь без имени'),
+        el('staySub',short(b.check_in)+' — '+short(b.check_out)+'  ·  Заселено '+b.people.length+' из '+b.guests_count)),
+        el('stayState '+(missing(b)?'wait':done?'done':due(b)?'due':''),
+          missing(b)?'Ожидаем: '+missing(b):done?'Выехали':due(b)?'Пора выезжать':'Проживают'));
+      const toggle=button('Гости  ⌄',()=>{people.hidden=!people.hidden; toggle.textContent=people.hidden?'Гости  ⌄':'Свернуть  ⌃';});
+      people.hidden=true;
+      for(const p of b.people) people.append(el('stayPerson',el('',p.name,el('staySub',dateText(p.arrival)+(p.departure?' — '+dateText(p.departure):' · Проживает'))),
+        button('Изменить',()=>editor(b,p,load)),p.departure?null:button('Оформить выезд',()=>editor(b,p,load,true))));
+      const active=b.people.filter(p=>!p.departure);
+      card.append(el('stayActions',b.people.length?toggle:null,
+        add?button(b.people.length?'+ Добавить гостя':'Заселить',()=>editor(b,{},load),'primary'):
+        due(b)?button('Оформить выезд',()=>active.length===1?editor(b,active[0],load,true):toggle.click(),'primary'):
+        !b.people.length?'Заезд '+short(b.check_in):null),people);
+      list.append(card);
+    }
+    if(!list.children.length) list.append(el('stayEmpty','Нет совпадений. Проверьте даты и поиск.'));
   }
-  main.append(h('h1', {}, 'Журнал проживания'),
-    h('p', {}, 'Внутренний учёт по датам брони, включая день выезда. Вносите каждого гостя отдельно, включая детей.'),
-    h('p', {}, 'Сведения не отправляются в МВД. Для иностранцев сразу проверьте сроки уведомлений о прибытии и убытии.'),
-    h('details', { class: 'card', style: { padding: '14px', marginBottom: '14px' } },
-      h('summary', {}, 'Как вести журнал и когда обращаться в МВД'),
-      h('p', {}, 'При заселении сверьте документ каждого человека. Укажите день фактического прибытия. При выезде откройте «Изменить» и внесите день выбытия. Сохраняйте подтверждения подачи отдельно.'),
-      h('p', {}, 'Граждане РФ. Уточните в подразделении по вопросам миграции, применяется ли к объекту гостиничный порядок. Если да, общий срок передачи сведений о прибытии и выбытии составляет сутки. Есть исключения, в том числе по регистрации в том же регионе. Статья 5 Закона № 5242-1.'),
-      h('p', {}, 'Иностранцы. Для средств размещения по общему правилу уведомите о прибытии в течение следующего рабочего дня, об убытии — не позднее 12 часов следующего рабочего дня. Уточните применимые исключения. Статьи 20, 22 и 23 Закона № 109-ФЗ.')),
-    h('div', { class: 'board-tools' }, h('label', {}, 'С ', from), h('label', {}, 'По ', to)), list);
-  from.onchange = to.onchange = load;
+  async function load(){
+    const current=++request;
+    exportBtn.disabled=true;
+    rows=[]; tabs.replaceChildren(); summary.textContent=''; list.textContent='Загрузка…';
+    url='/api/residents?'+qs({property_id:property,from:from.value,to:to.value});
+    try{
+      const data=await api('GET',url);
+      if(current===request){rows=data;render();}
+    }catch(err){if(current===request)list.textContent=err.message;}
+  }
+  search.oninput=render;
+  from.onchange=to.onchange=load;
+  const dates=h('details',{},h('summary',{},'Выбрать период'),el('range',h('label',{},'С ',from),h('label',{},'По ',to),
+    button('Сегодня',()=>{from.value=to.value=todayISO();load();})));
+  const title=el('stayHero',el('eyebrow','ГОСТЕВОЙ ДОМ   /   '+todayISO().split('-').reverse().join('.')),
+    h('h1',{},'Заселение и выезд'),summary);
+  main.append(el('stay',title,el('stayTools',search,dates,exportBtn),tabs,list,
+    h('details',{class:'stayHelp'},h('summary',{},'Как вести журнал и уведомлять МВД'),
+      h('p',{},'Выберите период по датам брони. Вносите каждого гостя отдельно, включая детей. Для исправления данных или досрочного выезда откройте «Гости». Excel содержит все записи за период.'),
+      h('p',{},'Журнал не отправляет сведения в МВД. Для граждан РФ уточните применимость гостиничного порядка и исключений по статье 5 Закона № 5242-1. Для иностранных граждан сразу проверьте сроки по статьям 20–23 Закона № 109-ФЗ.'))));
   await load();
 }
