@@ -1,0 +1,92 @@
+.auth {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(460px, 1fr);
+  min-height: 100vh; min-height: 100svh;
+}
+.auth-art { position: relative; overflow: hidden; }
+.auth-art .signature {
+  position: absolute; z-index: 1; left: 9%; top: max(40px, env(safe-area-inset-top));
+}
+.auth-art fligel-house {
+  position: absolute; width: min(128vh, 160%); right: -5%;
+  top: 55%; transform: translateY(-50%);
+}
+.auth-form {
+  display: grid; place-items: center; padding: 52px 7%; background: #fffdf8;
+  border-left: 1px solid var(--rule);
+}
+.auth-inner { width: min(100%, 414px); }
+.auth-caption {
+  display: flex; align-items: center; gap: 14px; letter-spacing: .16em;
+  font-size: 12px; text-transform: uppercase; font-weight: 600; color: var(--bronze);
+}
+.auth-caption::before { content: ''; width: 35px; height: 1px; background: #b18d54; }
+.auth h1 { font: 600 clamp(48px, 4.1vw, 60px)/1.04 var(--serif); letter-spacing: -.046em; margin: 14px 0 36px; }
+.auth h1 em { font-weight: 550; }
+.auth-field { margin-bottom: 22px; }
+.auth-label {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  font-size: 14px; font-weight: 550; margin-bottom: 8px;
+}
+.auth-control { position: relative; display: flex; align-items: center; }
+.auth-control svg {
+  display: block; width: 21px; height: 21px; fill: none; stroke: currentColor;
+  stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6;
+}
+.auth-control > svg { position: absolute; left: 16px; color: #697b71; pointer-events: none; }
+.auth .input {
+  background: white; border: 1px solid #cbd0c6; height: 54px;
+  border-radius: 12px; padding: 0 14px 0 48px; font-size: 16px; outline: none;
+}
+.auth .input::placeholder { color: #767d76; opacity: 1; }
+.auth .input:focus { border-color: var(--evergreen); box-shadow: 0 0 0 3px #29574218; }
+.auth .input.invalid { border-color: #a34f36; box-shadow: 0 0 0 3px #91321f13; }
+.auth input[name=password] { padding-right: 50px; }
+.auth button:not(.wide-button) { padding: 0; border: none; background: transparent; cursor: pointer; }
+.auth button.reveal { position: absolute; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--stone); }
+.auth [type=password] + .reveal .slash { display: none; }
+.auth .wide-button { width: 100%; margin-top: 6px; }
+.auth-switch {
+  padding-top: 24px; border-top: 1px solid var(--rule); margin-top: 32px;
+  font-size: 14px; text-align: center; color: var(--stone);
+}
+.auth-switch a, .auth .forgot {
+  text-decoration: none; font-weight: 600; color: var(--evergreen);
+}
+.auth .forgot { font-size: 13px; font-weight: 500; }
+.auth-switch a:hover, .auth .forgot:hover { text-decoration: underline; text-underline-offset: 3px; }
+.auth-legal { line-height: 1.6; font-size: 12px; color: var(--stone); margin: 16px 0; }
+.auth-legal a { color: var(--evergreen); text-underline-offset: 2px; }
+.register h1 { margin-bottom: 23px; }
+.register .auth-field { margin-bottom: 15px; }
+.register .auth-switch { padding-top: 17px; margin-top: 18px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-form form { animation: show-form .48s ease-out both; }
+  @keyframes show-form { from { opacity: 0; transform: translateY(9px); } }
+}
+@media (min-width: 801px) and (max-height: 750px) {
+  .auth-form { padding-block: 26px; }
+  .auth-art .signature { top: 26px; }
+  .auth-art fligel-house { width: min(max(720px, 120vh), 152%); top: 57%; }
+  .register .input { height: 48px; }
+}
+@media (max-width: 800px) {
+  .auth { grid-template-columns: 1fr; grid-template-rows: clamp(160px, 27svh, 265px) auto; }
+  .auth-art .signature { left: 6%; top: max(20px, env(safe-area-inset-top)); font-size: clamp(29px,7.6vw,38px); }
+  .auth-art fligel-house { width: clamp(74%,55svh,114%); right: -4%; top: 6%; transform: none; }
+  .auth-form {
+    padding: 34px 6% max(30px, env(safe-area-inset-bottom)); align-items: start;
+    border-left: none; border-top: 1px solid var(--rule);
+  }
+  .auth h1 { margin-bottom: 26px; margin-top: 10px; font-size: clamp(38px,11.6vw,54px); }
+  .auth-caption { font-size: 10px; gap: 10px; }
+  .auth-field { margin-bottom: 18px; }
+  .auth-switch { padding-top: 20px; margin-top: 24px; }
+}
+@media (max-width: 800px) and (max-height: 720px) {
+  .auth { grid-template-rows: 146px auto; }
+  .auth-form { padding-block: 22px; }
+  .auth h1 { margin-bottom: 20px; }
+  .auth-field { margin-bottom: 14px; }
+  .auth .input, .auth .wide-button { min-height: 48px; height: 48px; }
+}

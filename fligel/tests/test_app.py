@@ -1714,6 +1714,18 @@ class LandingAndLegalTests(unittest.TestCase):
                      "/legal/privacy", "/legal/pdn-consent", "/legal/terms"):
             self.assertIn(text, r.text)
 
+    def test_welcome_assets_available_on_landing_and_offline_login(self):
+        home, login = (self.client.get(url).text for url in ("/", "/app/"))
+        sw = self.client.get("/sw.js").text
+        for filename in ("welcome.css", "house.js", "access.css", "vane.svg", "guesthouse.webp"):
+            path = f"/static/welcome/{filename}"
+            if filename in ("welcome.css", "house.js"):
+                self.assertIn(path, home)
+            if filename.endswith((".css", ".js")):
+                self.assertIn(path, login)
+            self.assertIn(path, sw)
+            self.assertEqual(self.client.get(path).status_code, 200)
+
     def test_legal_pages_are_marked_as_drafts(self):
         for path in ("/legal/privacy", "/legal/pdn-consent", "/legal/terms"):
             r = self.client.get(path)

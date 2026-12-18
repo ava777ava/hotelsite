@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Флигель — сервис управления бронированиями</title>
 <meta name="description" content="Шахматка броней, синхронизация с Авито и Яндекс Путешествиями, приём заявок на сайте и финансовые отчёты для мини-гостиниц и посуточной аренды.">
-<meta name="theme-color" content="#1C2420">
+<meta name="theme-color" content="#faf6ee">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Флигель — сервис управления бронированиями">
 <meta property="og:description" content="Все брони с Авито, Яндекса и сайта в одной шахматке. Финансовые отчёты, уведомления в Telegram, 14 дней бесплатно.">
@@ -14,146 +14,119 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
 <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="/static/welcome/guesthouse.webp">
+<link rel="stylesheet" href="/static/welcome/welcome.css">
 <link rel="stylesheet" href="/static/landing/landing.css">
+<script src="/static/welcome/house.js" defer></script>
 </head>
-<body>
-
+<body class="welcome">
 <header class="site">
   <div class="wrap row">
-    <div class="brand"><span class="brand-mark"></span> Флигель</div>
-    <nav>
+    <a class="signature" href="/" aria-label="Флигель, главная">Флигель</a>
+    <nav aria-label="Основное меню" id="sections">
       <a href="#features">Возможности</a>
       <a href="#pricing">Тарифы</a>
-      <a href="#calc">Расчёт</a>
+      <a href="#calc">Калькулятор</a>
       <a href="/blog/">Блог</a>
     </nav>
-    <span class="spacer"></span>
     <div class="actions">
-      <a class="btn ghost" href="/app/"><span class="full">Войти</span><span class="short">Вход</span></a>
-      <a class="btn primary" href="/app/#register"><span class="full">Попробовать бесплатно</span><span class="short">Начать</span></a>
+      <a class="enter" href="/app/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M3 12h12m-5-5 5 5-5 5"/></svg>
+        <span class="full">Войти</span><span class="short">Войти</span>
+      </a>
+      <button type="button" id="menu" aria-label="Меню" aria-expanded="false" aria-controls="sections">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
     </div>
   </div>
 </header>
-
-<section class="hero">
-  <div class="wrap grid">
-    <div>
-      <h1>Все брони с Авито, Яндекса и сайта — в одной шахматке</h1>
-      <p class="lead">«Флигель» — сервис для мини-гостиниц и посуточной аренды: календари площадок
-        синхронизируются сами, а занять номер дважды система не даст. Плюс финансовые отчёты, приём
-        заявок на своём сайте и уведомления в Telegram.</p>
-      <div class="cta">
-        <a class="btn primary lg" href="/app/#register">Начать бесплатно на 14 дней</a>
-        <button class="btn ghost lg" id="demo-btn" type="button" hidden>Посмотреть демо без регистрации</button>
-        <a class="btn ghost lg" href="#features">Что умеет сервис</a>
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="intro">
+        <p class="kicker">Управление бронированиями</p>
+        <h1>Все брони<br><em>в одной шахматке</em></h1>
+        <p class="lead">Для гостевых домов, мини-отелей и квартир. Принимайте брони с площадок и своего сайта, следите за заездами и оплатами.</p>
+        <div class="cta">
+          <a class="wide-button" href="/app/#register">Попробовать бесплатно</a>
+          <button id="demo-btn" type="button" hidden>Открыть демо</button>
+        </div>
+        <p class="trust">14 дней бесплатно <span>·</span> Без банковской карты</p>
       </div>
-      <p class="trust">Без банковской карты · Отмена в любой момент · Данные хранятся на серверах в России</p>
+      <fligel-house></fligel-house>
     </div>
-    <div class="mock-card" aria-hidden="true">
-      <div class="mock-head"><i class="mock-dot"></i><i class="mock-dot"></i><i class="mock-dot"></i>
-        <span class="mock-title">Шахматка — демо-данные</span></div>
-      <div class="mock-board">
-        <div class="mock-row">
-          <div class="rn">101</div>
-          <div class="mock-cell" style="grid-column:2"></div>
-          <div class="mock-cell" style="grid-column:3"></div>
-          <div class="mock-bar" style="grid-column:4 / span 3; background:var(--src-avito)">К. Смирнова</div>
-          <div class="mock-cell" style="grid-column:7"></div>
-          <div class="mock-cell" style="grid-column:8"></div>
-          <div class="mock-cell" style="grid-column:9"></div>
-          <div class="mock-cell" style="grid-column:10"></div>
-          <div class="mock-cell" style="grid-column:11"></div>
-        </div>
-        <div class="mock-row">
-          <div class="rn">102</div>
-          <div class="mock-bar" style="grid-column:2 / span 4; background:var(--src-direct)">И. Волков — сайт</div>
-          <div class="mock-cell" style="grid-column:6"></div>
-          <div class="mock-cell" style="grid-column:7"></div>
-          <div class="mock-cell" style="grid-column:8"></div>
-          <div class="mock-cell" style="grid-column:9"></div>
-          <div class="mock-cell" style="grid-column:10"></div>
-          <div class="mock-cell" style="grid-column:11"></div>
-        </div>
-        <div class="mock-row">
-          <div class="rn">103</div>
-          <div class="mock-cell" style="grid-column:2"></div>
-          <div class="mock-cell" style="grid-column:3"></div>
-          <div class="mock-cell" style="grid-column:4"></div>
-          <div class="mock-cell" style="grid-column:5"></div>
-          <div class="mock-cell" style="grid-column:6"></div>
-          <div class="mock-bar" style="grid-column:7 / span 3; background:var(--src-yandex)">Заезд сегодня</div>
-          <div class="mock-cell" style="grid-column:10"></div>
-          <div class="mock-cell" style="grid-column:11"></div>
-        </div>
-        <div class="mock-row">
-          <div class="rn">201</div>
-          <div class="mock-bar" style="grid-column:2 / span 2; background:var(--src-manual)">Бронь</div>
-          <div class="mock-cell" style="grid-column:4"></div>
-          <div class="mock-cell" style="grid-column:5"></div>
-          <div class="mock-cell" style="grid-column:6"></div>
-          <div class="mock-cell" style="grid-column:7"></div>
-          <div class="mock-cell" style="grid-column:8"></div>
-          <div class="mock-bar" style="grid-column:9 / span 3; background:var(--src-sutochno)">П. Егорова</div>
-        </div>
-      </div>
-      <div class="mock-legend">
-        <span><i style="background:var(--src-direct)"></i> Сайт</span>
-        <span><i style="background:var(--src-avito)"></i> Авито</span>
-        <span><i style="background:var(--src-yandex)"></i> Яндекс</span>
-        <span><i style="background:var(--src-sutochno)"></i> Суточно.ру</span>
-        <span><i style="background:var(--src-manual)"></i> Вручную</span>
-      </div>
+  </section>
+  <section class="channels" aria-label="Площадки бронирования">
+    <div class="wrap">
+      <span>Синхронизация с</span>
+      <b>Авито</b><b>Яндекс Путешествия</b><b>Суточно.ру</b><b>Островок</b>
     </div>
-  </div>
-</section>
-
-<section id="features">
-  <div class="wrap">
+  </section>
+  <section id="features" class="wrap block">
     <div class="section-head">
-      <h2>Всё, что нужно для управления бронированиями</h2>
-      <p>От первой брони до финансового отчёта за месяц — в одном сервисе</p>
+      <p class="kicker">Возможности</p>
+      <h2>От первой заявки <em>до выезда</em></h2>
     </div>
     <div class="features">
-      <div class="feature"><div class="ico">⌗</div><h3>Шахматка броней</h3>
-        <p>Наглядный календарь по всем номерам и объектам, перетаскивание броней мышкой, печатная версия на смену.</p></div>
-      <div class="feature"><div class="ico">⇄</div><h3>Синхронизация с площадками</h3>
-        <p>Авито, Яндекс Путешествия, Суточно.ру, Островок — календари обновляются сами через iCal, без двойных броней.</p></div>
-      <div class="feature"><div class="ico">🌐</div><h3>Приём заявок на сайте</h3>
-        <p>Страница бронирования для гостей — свой домен или вставка на существующий сайт через iframe.</p></div>
-      <div class="feature"><div class="ico">₽</div><h3>Финансовые отчёты</h3>
-        <p>Выручка, загрузка, ADR/RevPAR, расходы по категориям — по каждому объекту и в целом по сети.</p></div>
-      <div class="feature"><div class="ico">✆</div><h3>Уведомления в Telegram</h3>
-        <p>Новая бронь, отмена, двойное бронирование, утренний дайджест заездов и выездов — прямо в чат.</p></div>
-      <div class="feature"><div class="ico">⌂</div><h3>Несколько объектов</h3>
-        <p>Гостиница, апарт-отель или сеть квартир — все объекты одного владельца в одном аккаунте.</p></div>
+      <article>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v15H3zM3 10h18M8 10v10m6-10v10M7 3v4m10-4v4"/></svg>
+        <h3>Шахматка броней</h3><p>Смотрите свободные даты по всем номерам. Чтобы перенести бронь, перетащите её в календаре.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 0114-3l2 3m0-6v6h-6m6 4a8 8 0 01-14 3l-2-3m0 6v-6h6"/></svg>
+        <h3>Обмен с площадками</h3><p>Подключите календари по iCal. «Флигель» будет обновлять занятость номеров между площадками.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 9h18M7 14h4m5-2 3 4"/></svg>
+        <h3>Прямые бронирования</h3><p>Дайте гостям ссылку на страницу бронирования или добавьте форму на свой сайт.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 16v-5m6 5V4m6 12V8"/></svg>
+        <h3>Финансовые отчёты</h3><p>Сравнивайте выручку, расходы и загрузку за любой период по каждому объекту и по всей сети.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h14l-2-3V9a5 5 0 00-10 0v4zM10 19q2 3 4 0M12 2v2"/></svg>
+        <h3>Уведомления</h3><p>Получайте сообщения о новых бронях и отменах в Telegram. Утром смотрите список заездов и выездов.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11l8-7 8 7M5 9v11h10V9M9 20v-6h3v6M15 4l7 6v10h-4"/></svg>
+        <h3>Несколько объектов</h3><p>Переключайтесь между гостиницами и квартирами в одном кабинете. Настраивайте доступ для сотрудников.</p>
+      </article>
     </div>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <div class="section-head">
-      <h2>Наглядные отчёты вместо таблиц в Excel</h2>
-      <p>Загрузка номеров по дням — пример на демо-данных</p>
-    </div>
-    <div class="mock-card">
-      <div class="mock-head"><i class="mock-dot"></i><i class="mock-dot"></i><i class="mock-dot"></i>
-        <span class="mock-title">Загрузка номеров, %  — демо-данные</span></div>
-      <div class="mock-chart">
-        <i style="height:38%"></i><i style="height:52%"></i><i style="height:61%"></i><i style="height:47%"></i>
-        <i style="height:73%"></i><i style="height:88%"></i><i style="height:95%"></i><i style="height:80%"></i>
-        <i style="height:66%"></i><i style="height:58%"></i><i style="height:70%"></i><i style="height:84%"></i>
+    <div class="sample">
+      <div class="sample-copy">
+        <h3>Как проходит неделя</h3>
+        <p>Посмотрите на примере четырёх номеров, кто приезжает и как меняется загрузка.</p>
+        <div class="choice">
+          <button aria-pressed="true" aria-controls="week">Брони</button>
+          <button aria-pressed="false" aria-controls="occupancy">Загрузка</button>
+        </div>
+      </div>
+      <div id="week" class="week" aria-label="Пример календаря броней">
+        <b>№</b><b>Пн</b><b>Вт</b><b>Ср</b><b>Чт</b><b>Пт</b><b>Сб</b><b>Вс</b>
+        <b>101</b><span style="grid-column:2/5">Смирнова</span><span style="grid-column:6/9">Иванов</span>
+        <b>102</b><span style="grid-column:3/7">Волков</span>
+        <b>103</b><span style="grid-column:4/9">Петрова</span>
+        <b>201</b><span style="grid-column:2/4">Ким</span><span style="grid-column:6/8">Орлов</span>
+      </div>
+      <div id="occupancy" class="occupancy" hidden>
+        <div>50%<i style="height:50px"></i>Пн</div>
+        <div>75%<i style="height:75px"></i>Вт</div>
+        <div>75%<i style="height:75px"></i>Ср</div>
+        <div>50%<i style="height:50px"></i>Чт</div>
+        <div>100%<i style="height:100px"></i>Пт</div>
+        <div>75%<i style="height:75px"></i>Сб</div>
+        <div>50%<i style="height:50px"></i>Вс</div>
       </div>
     </div>
-  </div>
-</section>
+  </section>
 
 <section id="pricing">
   <div class="wrap">
     <div class="section-head">
-      <span class="trial-badge">🎁 14 дней бесплатно на любом тарифе</span>
-      <h2>Тарифы — по числу объектов размещения</h2>
-      <p>Все функции сервиса доступны на любом тарифе. Оплата помесячная, без скрытых платежей.</p>
+      <p class="kicker">Тарифы</p>
+      <h2>Сколько у вас <em>объектов?</em></h2>
+      <p>На каждом тарифе первые 14 дней бесплатны. Затем оплата раз в месяц.</p>
     </div>
     <div class="pricing">
       <div class="plan">
@@ -162,7 +135,7 @@
         <div class="price">{{PRICE_START}} ₽<span>/мес</span></div>
         <ul>
           <li>Все функции сервиса</li>
-          <li>Неограниченно номеров</li>
+          <li>Любое число номеров</li>
           <li>Синхронизация с площадками</li>
           <li>Поддержка по email</li>
         </ul>
@@ -208,8 +181,8 @@
 <section id="calc">
   <div class="wrap">
     <div class="section-head">
-      <h2>Сколько вы сэкономите</h2>
-      <p>Введите, сколько платите сейчас за сервис синхронизации календарей и учёта броней, — сравним с тарифом «Флигеля». Цены других сервисов смотрите на их сайтах: мы их не приводим и не угадываем.</p>
+      <h2>Калькулятор <em>стоимости</em></h2>
+      <p>Сравните текущие расходы на сервис бронирования с подходящим тарифом «Флигеля».</p>
     </div>
     <div class="calc-box">
       <label>Сколько у вас объектов размещения<input id="calc-objects" type="number" min="1" max="500" value="3" inputmode="numeric"></label>
@@ -222,16 +195,17 @@
 <section>
   <div class="wrap">
     <div class="cta-band">
-      <h2>Готовы навести порядок в бронированиях?</h2>
+      <h2>Откройте свой «Флигель»</h2>
       <p>14 дней бесплатно, без банковской карты. Настройка занимает несколько минут.</p>
-      <a class="btn primary lg" href="/app/#register">Создать аккаунт</a>
+      <a class="wide-button" href="/app/#register">Создать аккаунт</a>
     </div>
   </div>
 </section>
 
+</main>
 <footer>
   <div class="wrap row">
-    <div>© <span id="year"></span> Флигель. Данные хранятся на серверах в России.</div>
+    <div>© <span id="year"></span> Флигель</div>
     <div class="links">
       <a href="/legal/privacy">Политика конфиденциальности</a>
       <a href="/legal/pdn-consent">Согласие на обработку ПДн</a>
@@ -241,6 +215,27 @@
 </footer>
 
 <script>
+  const menu = document.getElementById('menu');
+  const setMenu = open => {
+    menu.setAttribute('aria-expanded', String(open));
+    document.getElementById('sections').classList.toggle('expanded', open);
+  };
+  menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') !== 'true'));
+  document.addEventListener('click', e => { if (!menu.contains(e.target)) setMenu(false); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+      setMenu(false);
+      menu.focus();
+    }
+  });
+  const choices = document.querySelectorAll('.choice button');
+  choices.forEach(button => button.addEventListener('click', () => {
+    for (const item of choices) {
+      item.setAttribute('aria-pressed', String(item === button));
+      document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
+    }
+  }));
+
   // Калькулятор: наш тариф по числу объектов и разница с тем, что платит посетитель сейчас
   (function () {
     var objs = document.getElementById('calc-objects'), cur = document.getElementById('calc-current'), out = document.getElementById('calc-out');
@@ -253,7 +248,7 @@
       var diff = now - plan[1];
       var head = 'Тариф «' + plan[0] + '»: ' + fmt(plan[1]) + ' в месяц. ';
       out.textContent = head + (diff > 0 ? 'Вы платите на ' + fmt(diff) + ' в месяц больше — это ' + fmt(diff * 12) + ' в год.'
-        : diff < 0 ? 'Сейчас вы платите меньше на ' + fmt(-diff) + ' в месяц — но проверьте, есть ли в вашем сервисе финансовые отчёты, задачи и автопилот, которые есть у нас на любом тарифе.'
+        : diff < 0 ? 'Сейчас вы платите меньше на ' + fmt(-diff) + ' в месяц.'
         : 'Стоимость одинаковая — сравните возможности.');
     }
     objs.addEventListener('input', calc); cur.addEventListener('input', calc); calc();
@@ -269,7 +264,7 @@
         btn.disabled = true; btn.textContent = 'Открываем демо…';
         fetch('/api/demo/start', { method: 'POST' }).then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(x.error); return x; }); })
           .then(function (x) { try { localStorage.setItem('token', x.token); } catch (e) {} location.href = '/app/'; })
-          .catch(function (e) { btn.disabled = false; btn.textContent = 'Посмотреть демо без регистрации'; alert(e.message || 'Демо недоступно'); });
+          .catch(function (e) { btn.disabled = false; btn.textContent = 'Открыть демо'; alert(e.message || 'Демо недоступно'); });
       });
     }).catch(function () {});
   })();

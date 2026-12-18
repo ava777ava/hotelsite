@@ -1,0 +1,130 @@
+/* Общая типографика и иллюстрация главной страницы и входа. */
+@font-face {
+  font-family: 'Onest'; font-weight: 100 900; font-display: swap;
+  src: url('../admin/fonts/onest-cyrillic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+@font-face {
+  font-family: 'Onest'; font-weight: 100 900; font-display: swap;
+  src: url('../admin/fonts/onest-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+2000-206F,U+20AC,U+2212,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 300 700; font-display: swap;
+  src: url('./cormorant-garamond-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 300 700; font-display: swap;
+  src: url('./cormorant-garamond-cyrillic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+@font-face {
+  font-family: 'Cormorant Garamond'; font-style: italic; font-weight: 300 700; font-display: swap;
+  src: url('./cormorant-garamond-latin-wght-italic.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Cormorant Garamond'; font-style: italic; font-weight: 300 700; font-display: swap;
+  src: url('./cormorant-garamond-cyrillic-wght-italic.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+.welcome {
+  --ivory: #faf6ee;
+  --forest: #183c32;
+  --evergreen: #245746;
+  --bronze: #946531;
+  --rule: #dedbd0;
+  --stone: #52605a;
+  --serif: 'Cormorant Garamond', Georgia, serif;
+  font: 16px/1.55 'Onest', system-ui, sans-serif;
+  color: var(--forest);
+  background: var(--ivory);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+}
+.welcome :where(button, input) { font: inherit; }
+.welcome :focus-visible { outline: 3px solid #b58949; outline-offset: 4px; }
+.welcome .signature {
+  display: inline-flex; align-items: center; gap: 10px; width: max-content;
+  color: var(--forest); text-decoration: none;
+  font: 700 39px/1 var(--serif); letter-spacing: -.048em;
+}
+.signature::before {
+  content: ''; width: 1.35em; height: 1.1em;
+  background: url('./vane.svg') center 3% / 100% auto no-repeat,
+              linear-gradient(#aa773c,#aa773c) center bottom / 2px 33% no-repeat;
+}
+.welcome .wide-button {
+  background: var(--evergreen); color: white; border: 0; border-radius: 12px;
+  display: inline-flex; justify-content: center; align-items: center; gap: 20px; cursor: pointer;
+  padding: 0 25px; min-height: 55px; line-height: 1.25; text-decoration: none;
+  font-weight: 550; font-size: 16px; box-shadow: 0 3px 9px #193e3120;
+  transition: background .18s, box-shadow .18s;
+}
+.welcome .wide-button:hover { background: #143c30; box-shadow: 0 5px 14px #193e312b; }
+.welcome .wide-button:disabled { cursor: wait; opacity: .7; }
+.wide-button::after {
+  content: ''; width: 20px; height: 14px; flex: none;
+  background: currentColor; clip-path: polygon(0 44%,84% 44%,56% 7%,62% 0,100% 50%,62% 100%,56% 93%,84% 56%,0 56%);
+  transition: transform .2s;
+}
+.wide-button:hover::after { transform: translateX(3px); }
+fligel-house {
+  display: block; position: relative; aspect-ratio: 3 / 2;
+  width: 100%; pointer-events: none; isolation: isolate;
+}
+fligel-house img {
+  display: block; width: 100%; height: 100%;
+  mask-image: linear-gradient(90deg, transparent var(--fade-start,0%), #000 var(--fade-end,7%), #000 92%, var(--right-edge,#000)), linear-gradient(transparent,#000 15%,#000 93%,transparent);
+  mask-composite: intersect;
+}
+/* Координаты острия башни на оригинале 1536 × 1024. */
+fligel-house .vane {
+  position: absolute; left: 67.71%; bottom: 77.75%; width: 13%; aspect-ratio: 1;
+  transform: translateX(-50%); padding: 0; border: 0; color: #233a31;
+  background: none; cursor: pointer; pointer-events: auto; container-type: inline-size;
+}
+.mast { display: block; position: absolute; inset: 0; perspective: 350px; transform-origin: 50% 100%; }
+.mast::before {
+  content: ''; position: absolute; inset: 41% auto 0 50%;
+  width: max(1.8px,2.5%); transform: translateX(-50%); background: currentColor;
+}
+.mast::after {
+  content: ''; position: absolute; left: 45%; bottom: 7%; width: 10%; height: 10%;
+  background: radial-gradient(circle at 36% 32%, #f5ce86, #a06d2a 50%,#47301f 85%); border-radius: 50%;
+}
+.rooster {
+  position: absolute; inset: 0 0 37.5%; background: url('./vane.svg') center / contain no-repeat;
+  transform: rotateY(-9deg); transform-origin: center 87%;
+}
+.compass {
+  position: absolute; top: 74%; left: 24%; width: 52%; height: max(1px,1.4%); background: currentColor;
+  transform: rotate(-8deg); font: 700 11cqw/1 Georgia, serif;
+}
+.compass::before, .compass::after { position: absolute; top: 50%; transform: translateY(-50%); }
+.compass::before { content: 'З'; right: 103%; }
+.compass::after { content: 'В'; left: 103%; }
+@media (prefers-reduced-motion: no-preference) {
+  .mast { animation: land 1.65s both; }
+  .rooster { animation: spin-vane 2.55s both; }
+  @keyframes land {
+    0% { transform: translateY(-65%) scale(.50); opacity: 0; animation-timing-function: ease-out; }
+    24% { opacity: 1; transform: translateY(-43%) scale(.65); animation-timing-function: cubic-bezier(.43,.04,.76,.36); }
+    70% { transform: translateY(0) scale(1); animation-timing-function: ease-out; }
+    82% { transform: translateY(-5%); animation-timing-function: ease-in; }
+    93% { transform: translateY(0); }
+    97% { transform: translateY(-.8%); }
+    100% { transform: translateY(0); }
+  }
+  @keyframes spin-vane {
+    0% { transform: rotateY(-766deg); animation-timing-function: cubic-bezier(.27,.04,.28,1); }
+    75% { transform: rotateY(28deg); animation-timing-function: ease-in-out; }
+    89% { transform: rotateY(-18deg); animation-timing-function: ease-in-out; }
+    100% { transform: rotateY(-9deg); }
+  }
+}
+@media(max-width: 650px) {
+  .welcome .signature { font-size: 32px; gap: 6px; }
+}

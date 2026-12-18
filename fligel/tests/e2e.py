@@ -15,6 +15,8 @@ except ImportError:
     sys.exit("Нужен playwright: pip install playwright && playwright install chromium")
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000").rstrip("/")
+# Браузер и сервер должны одинаково определять день заезда в полночь по времени гостиницы.
+HOTEL_TIMEZONE = os.environ.get("APP_TIMEZONE", "Europe/Moscow").strip() or "Europe/Moscow"
 VIEWPORTS = {"компьютер": {"width": 1280, "height": 800}, "телефон": {"width": 390, "height": 844}}
 
 
@@ -22,7 +24,7 @@ def scenario(browser, label, vp, problems):
     mobile = label == "телефон"
     stamp = f"{int(time.time())}{'m' if mobile else 'd'}"
     email, password = f"e2e{stamp}@example.ru", "e2e-password-1"
-    ctx = browser.new_context(viewport=vp, is_mobile=mobile, has_touch=mobile)
+    ctx = browser.new_context(viewport=vp, is_mobile=mobile, has_touch=mobile, timezone_id=HOTEL_TIMEZONE)
     page = ctx.new_page()
     page.on("pageerror", lambda e: problems.append(f"[{label}] ошибка скрипта: {e}"))
     page.on("console", lambda m: problems.append(f"[{label}] консоль: {m.text}") if m.type == "error" else None)
@@ -31,8 +33,21 @@ def scenario(browser, label, vp, problems):
         print(f"  [{label}] {name}")
 
     # ---- 1. владелец ----
+    step("главная, пример шахматки и вход")
+    page.goto(f"{BASE}/", wait_until="networkidle")
+    page.get_by_role("button", name="Покрутить флюгер").click()
+    page.get_by_role("button", name="Загрузка", exact=True).click()
+    page.wait_for_selector("#occupancy:visible")
+    page.get_by_role("button", name="Брони", exact=True).click()
+    page.wait_for_selector("#week:visible")
+    page.get_by_role("link", name="Войти", exact=True).click()
+    page.get_by_role("button", name="Показать пароль").click()
+    page.wait_for_selector('input[name=password][type=text]')
+    page.get_by_role("button", name="Скрыть пароль").click()
+    page.wait_for_selector('input[name=password][type=password]')
+
     step("регистрация")
-    page.goto(f"{BASE}/app/#register", wait_until="networkidle")
+    page.get_by_role("link", name="Зарегистрироваться").click()
     page.fill("input[name=account_name]", f"Отель E2E {stamp}")
     page.fill("input[name=name]", "Ирина Тестова")
     page.fill("input[name=email]", email)
@@ -54,8 +69,10 @@ def scenario(browser, label, vp, problems):
     page.wait_for_selector(".bar, .b-cell, .board", state="attached", timeout=10000)
     if not mobile:
         links = page.locator("nav.nav a").all_inner_texts()
-        if len(links) > 10 or any("Автопилот" in t for t in links):
-            problems.append(f"[{label}] у нового владельца меню не простое: {links}")
+        expected = {"Шахматка", "Сегодня", "Уборка", "Брони", "Гости", "Журнал проживания",
+                    "Цены", "Финансы", "Отчёты", "Площадки", "Настройки"}
+        if set(links) != expected or len(links) != len(expected):
+            problems.append(f"[{label}] неверный набор разделов в начальном меню владельца: {links}")
     page.goto(f"{BASE}/app/#/settings")
     page.wait_for_selector("#modules-card", timeout=10000)
     page.get_by_role("switch", name="Автопилот и отзывы").click()
@@ -102,7 +119,7 @@ def scenario(browser, label, vp, problems):
     # ---- 2. гость ----
     step("гость: заявка на странице бронирования")
     slug = page.request.get(f"{BASE}/api/me", headers=hdr).json()["properties"][0]["public_slug"]
-    guest = browser.new_context(viewport=vp, is_mobile=mobile, has_touch=mobile).new_page()
+    guest = browser.new_context(viewport=vp, is_mobile=mobile, has_touch=mobile, timezone_id=HOTEL_TIMEZONE).new_page()
     guest.on("pageerror", lambda e: problems.append(f"[{label}/гость] ошибка скрипта: {e}"))
     guest.goto(f"{BASE}/book/{slug}?lang=ru", wait_until="networkidle")
     guest.wait_for_selector(".opt .btn", timeout=10000)
