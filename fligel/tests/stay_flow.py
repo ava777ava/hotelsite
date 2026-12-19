@@ -8,6 +8,91 @@ from zoneinfo import ZoneInfo
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_gestures(ctx, page, bar, rooms, mobile, today):
+    """Проверяем реальные события Chromium до сохранения переноса."""
+    modal = page.locator(".modal")
+    tip = page.locator(".move-tip")
+    scroll = page.locator(".board-scroll")
+    box = bar.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    track = page.locator(".b-track").nth(2).bounding_box()
+    target = track["y"] + track["height"] / 2
+    day = page.locator(".b-cell").first.bounding_box()["width"]
+
+    def reset():
+        expect(page.locator(".move-tip, .dragging, .lifted, .modal, .drawer")).to_have_count(0)
+        assert bar.bounding_box() == box
+
+    if mobile:
+        session = ctx.new_cdp_session(page)
+
+        def touch(kind, *points):
+            session.send("Input.dispatchTouchEvent", {
+                "type": "touch" + kind,
+                "touchPoints": [dict(x=a, y=b, id=i) for i, (a, b) in enumerate(points)],
+            })
+
+        def hold():
+            touch("Start", (x, y))
+            expect(tip).to_be_visible()
+
+        # Быстрый свайп прямо по брони должен прокручивать календарь.
+        left = scroll.evaluate("el => el.scrollLeft")
+        touch("Start", (x, y))
+        touch("Move", (x - 35, y))
+        touch("Move", (x - 95, y))
+        page.wait_for_function("left => document.querySelector('.board-scroll').scrollLeft > left", arg=left)
+        page.wait_for_timeout(150)
+        touch("End")
+        scroll.evaluate("(el, left) => el.scrollLeft = left", left)
+        reset()
+
+        hold()
+        touch("End")
+        reset()
+        hold()
+        touch("Move", (x, target))
+        expect(tip).to_contain_text("103")
+        touch("Cancel")
+        reset()
+        hold()
+        touch("Start", (x, y), (x - 40, y))
+        touch("End")
+        reset()
+        hold()
+        touch("Move", (x, target))
+        touch("Move", (x, 20))
+        expect(tip).to_contain_text("отмены")
+        touch("End")
+        reset()
+        hold()
+        touch("Move", (x, target))
+        touch("Move", (x + day, target))
+        expect(tip).to_contain_text("103")
+        touch("End")
+    else:
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, target)
+        page.keyboard.press("Escape")
+        page.mouse.up()
+        reset()
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, target)
+        page.mouse.move(x + day, target)
+        page.mouse.up()
+
+    expect(modal.locator("select")).to_have_value(rooms[2]["id"])
+    dates = modal.locator("input[type=date]")
+    expect(dates.first).to_have_value(str(today + timedelta(days=1)))
+    expect(dates.last).to_have_value(str(today + timedelta(days=4)))
+    expect(tip).to_have_count(0)
+    modal.get_by_role("button", name="Отмена", exact=True).click()
+    expect(modal).to_have_count(0)
+    expect(page.locator(".b-track").first.locator(".bar")).to_contain_text("Пробная бронь")
+
+
 def run(browser, base, width):
     mobile = width < 600
     tz = os.getenv("APP_TIMEZONE", "Europe/Moscow")
@@ -47,7 +132,11 @@ def run(browser, base, width):
         page.get_by_role("button", name=name, exact=True).click()
 
     bar = page.locator(".bar").filter(has_text="Пробная бронь")
-    bar.click()
+    check_gestures(ctx, page, bar, rooms, mobile, today)
+    if mobile:
+        bar.tap()
+    else:
+        bar.click()
     click("Перенести")
     modal = page.locator(".modal")
     dates = modal.locator("input[type=date]")

@@ -169,13 +169,23 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
   let pressTimer = null;
   const begin = (ev, mode, active) => {
     st = {
+      id: ev.pointerId, listeners: new AbortController(), left: bar.style.left, width: bar.style.width,
       mode, active, startX: ev.clientX, startY: ev.clientY, moved: false, startCheckIn: b.check_in, startCheckOut: b.check_out,
       roomId: b.room_id, curRoomId: b.room_id, resultCheckIn: b.check_in, resultCheckOut: b.check_out,
     };
+    const opts = { signal: st.listeners.signal, capture: true };
+    window.addEventListener('blur', cancel, opts);
+    window.addEventListener('resize', cancel, opts);
+    // При перерисовке шахматки браузер отправляет потерю захвата в document.
+    document.addEventListener('lostpointercapture', finish, opts);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancel(); }, opts);
+    window.addEventListener('pointerdown', cancel, opts);
+    document.addEventListener('visibilitychange', cancel, opts);
   };
   bar.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
-    if (!draggable || ev.button !== 0) return;
+    if (ev.isPrimary) justDragged = false;
+    if (!draggable || !ev.isPrimary || ev.button !== 0) return;
     if (ev.pointerType === 'mouse') {
       const rect = bar.getBoundingClientRect();
       const edge = 10;
@@ -184,23 +194,27 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
     } else {
       begin(ev, 'move', false);
       pressTimer = setTimeout(() => {
-        if (!st) return;
+        if (!st || !bar.isConnected) return cancel();
         st.active = true;
         bar.classList.add('lifted');
+        st.tip = h('div', { class: 'move-tip', role: 'status' }, 'Ведите к нужному номеру или дате');
+        document.body.append(st.tip);
+        st.tip.style.top = `${Math.max(12, st.startY - 94)}px`;
         if (navigator.vibrate) navigator.vibrate(12);
-        try { bar.setPointerCapture(ev.pointerId); } catch { /* уже отпущено */ }
+        try { bar.setPointerCapture(ev.pointerId); } catch { cancel(); }
       }, 380);
     }
   });
   // Пока полоска «поднята» долгим нажатием, шахматка не должна прокручиваться вслед за пальцем
-  bar.addEventListener('touchmove', (ev) => { if (st && st.active) ev.preventDefault(); }, { passive: false });
+  bar.addEventListener('touchmove', (ev) => { if (st?.active && ev.cancelable) ev.preventDefault(); }, { passive: false });
   bar.addEventListener('contextmenu', (ev) => { if (draggable) ev.preventDefault(); });
-  bar.addEventListener('pointermove', (ev) => {
-    if (!st) return;
+  function preview(ev) {
+    if (ev.pointerId !== st?.id) return;
+    if (!bar.isConnected) return cancel();
     const dx = ev.clientX - st.startX;
     if (!st.active) {
       // палец поехал до долгого нажатия — это обычная прокрутка, а не перенос
-      if (Math.abs(dx) > 8 || Math.abs(ev.clientY - st.startY) > 8) { clearTimeout(pressTimer); st = null; }
+      if (Math.abs(dx) > 8 || Math.abs(ev.clientY - st.startY) > 8) cancel();
       return;
     }
     const dayDelta = Math.round(dx / cellW);
@@ -215,47 +229,71 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
       curCheckOut = addDays(st.startCheckOut, dayDelta);
       if (diffDays(st.startCheckIn, curCheckOut) < 1) curCheckOut = addDays(st.startCheckIn, 1);
     }
-    let curRoomId = st.curRoomId;
-    if (st.mode === 'move') {
-      const hit = roomRows.find((rr) => { const r = rr.track.getBoundingClientRect(); return ev.clientY >= r.top && ev.clientY < r.bottom; });
-      if (hit) curRoomId = hit.room.id;
+    const scroll = bar.closest('.board-scroll');
+    const bounds = scroll.getBoundingClientRect();
+    const head = scroll.querySelector('.b-head').getBoundingClientRect();
+    const side = scroll.querySelector('.b-side').getBoundingClientRect();
+    const inside = ev.clientX >= side.right && ev.clientX < bounds.right && ev.clientY >= head.bottom && ev.clientY < bounds.bottom;
+    const hit = inside && roomRows.find((rr) => {
+      const r = rr.track.getBoundingClientRect();
+      return ev.clientY >= r.top && ev.clientY < r.bottom;
+    });
+    st.invalid = !hit;
+    if (st.tip) {
+      st.tip.style.top = `${Math.max(12, ev.clientY - 94)}px`;
+      const text = hit ? `№${hit.room.name} · ${fmtDate(curCheckIn)} — ${fmtDate(curCheckOut)}` : 'Отпустите для отмены';
+      if (st.tip.textContent !== text) st.tip.textContent = text;
     }
+    bar.classList.toggle('outside-grid', !hit);
+    if (!hit) { st.moved = true; return; }
+    const curRoomId = st.mode === 'move' ? hit.room.id : st.roomId;
     if (Math.abs(dx) > 3 || curRoomId !== st.roomId) st.moved = true;
     if (!st.moved) return;
     bar.classList.add('dragging');
     const ns = diffDays(days[0], curCheckIn), ne = diffDays(days[0], curCheckOut);
-    bar.style.left = `${(ns + 0.5) * cellW + 2}px`;
-    bar.style.width = `${Math.max((ne - ns) * cellW - 4, 12)}px`;
-    if (curRoomId !== st.curRoomId) {
-      const hit = roomRows.find((rr) => rr.room.id === curRoomId);
-      if (hit) hit.track.append(bar);
+    const left = Math.max(0, ns + 0.5) * cellW;
+    const right = Math.min(days.length, ne + 0.5) * cellW;
+    bar.style.left = `${left + 2}px`;
+    bar.style.width = `${Math.max(right - left - 4, 12)}px`;
+    // Перемещение узла в другую строку сбрасывает захват указателя в Chromium.
+    if (st.mode === 'move') {
+      const dy = hit.track.getBoundingClientRect().top - bar.parentElement.getBoundingClientRect().top;
+      bar.style.translate = `0 ${dy}px`;
     }
     st.curRoomId = curRoomId;
     st.resultCheckIn = curCheckIn;
     st.resultCheckOut = curCheckOut;
-  });
-  const finish = (ev) => {
+  }
+  function cancel() {
+    if (st) finish({ pointerId: st.id, type: 'cancel' });
+  }
+  function finish(ev) {
+    if (ev.pointerId !== st?.id) return;
     clearTimeout(pressTimer);
-    if (!st) return;
+    if (ev.type === 'pointerup' && st.active && st.moved && bar.isConnected) preview(ev);
     const done = st; st = null;
-    bar.classList.remove('dragging', 'lifted');
-    try { bar.releasePointerCapture(ev.pointerId); } catch { /* уже отпущено */ }
-    if (!done.active || !done.moved) return;
-    if (ev.type === 'pointercancel') { reload(); return; }
+    done.listeners.abort();
+    done.tip?.remove();
+    bar.classList.remove('dragging', 'lifted', 'outside-grid');
+    bar.style.left = done.left;
+    bar.style.width = done.width;
+    bar.style.translate = '';
+    if (bar.hasPointerCapture(done.id)) bar.releasePointerCapture(done.id);
+    if (!done.moved && !done.tip && ev.type === 'pointerup') return;
     justDragged = true;
-    setTimeout(() => { justDragged = false; }, 400);
+    if (!bar.isConnected || !done.active || !done.moved || done.invalid || ev.type !== 'pointerup') return;
     const change = {};
     if (done.resultCheckIn !== done.startCheckIn) change.check_in = done.resultCheckIn;
     if (done.resultCheckOut !== done.startCheckOut) change.check_out = done.resultCheckOut;
     if (done.curRoomId !== done.roomId) change.room_id = done.curRoomId;
-    if (!Object.keys(change).length) { reload(); return; }
-    moveDialog(b, change, reload);
-  };
+    if (Object.keys(change).length) moveDialog(b, change, reload);
+  }
+  bar.addEventListener('pointermove', preview);
   bar.addEventListener('pointerup', finish);
   bar.addEventListener('pointercancel', finish);
   bar.addEventListener('click', (ev) => {
     if (state.me.role === 'landlord') return;
-    if (justDragged) { justDragged = false; ev.preventDefault(); return; }
+    if (justDragged && ev.detail) { justDragged = false; ev.preventDefault(); return; }
     bookingDrawer(b, reload, draggable ? () => moveDialog(b, {}, reload) : null);
   });
 }
@@ -529,7 +567,7 @@ export function drawBoard(data, reload, focus = null) {
     h('span', {}, h('i', { class: 'dot', style: { background: 'repeating-linear-gradient(135deg,#9AA296 0 3px,#C9CEC5 3px 6px)' } }), 'Даты закрыты'),
     h('span', {}, 'Штриховка — заявка, ждёт подтверждения'),
     can('manager') ? h('span', { style: { marginLeft: 'auto' } }, matchMedia('(pointer: coarse)').matches
-      ? 'Коснитесь свободной клетки, чтобы создать бронь' : 'Протяните по свободным клеткам, чтобы создать бронь') : null);
+      ? 'Коснитесь клетки для новой брони. Для переноса удерживайте бронь и ведите к нужному номеру.' : 'Протяните по свободным клеткам, чтобы создать бронь') : null);
   const scroll = h('div', { class: 'board-scroll' }, board);
   return h('div', {}, scroll, notesBox, legend);
 }
