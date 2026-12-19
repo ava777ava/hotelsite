@@ -1,6 +1,6 @@
 // Флигель — интерфейс администратора (раздел «гости»). ES-модуль без сборки.
 import { bookingDrawer } from './booking.js';
-import { api, closeDrawer, closeModal, copyText, fmtDate, fmtMoney, fmtShort, h, icon, openDrawer, openModal, pad, qs, requestCloseDrawer, responsiveRows, store, toast } from './core.js';
+import { G, api, closeDrawer, closeModal, copyText, fmtDate, fmtMoney, fmtShort, h, icon, openDrawer, openModal, pad, qs, requestCloseDrawer, responsiveRows, store, toast } from './core.js';
 import { count } from './ui.js';
 
 // ---------- телефоны ----------
@@ -60,7 +60,7 @@ function compactGuest(g) {
 export async function viewGuests(main) {
   main.classList.add('directory');
   const row = responsiveRows(main);
-  const q = h('input', { class: 'input search-field', type: 'search', 'aria-label': 'Найти гостя', placeholder: 'Имя, телефон или тег', style: { width: '260px' }, value: store.get('guests_q', '') });
+  const q = h('input', { class: 'input search-field', type: 'search', 'aria-label': 'Найти гостя', placeholder: 'Имя, телефон или тег', style: { width: '260px' }, value: G.guestQuery || '' });
   const sort = h('select', { class: 'input', 'aria-label': 'Сортировка гостей' }, [['last', 'Недавние'], ['visits', 'По визитам'], ['spent', 'По сумме'], ['name', 'По имени']].map(([k, l]) => h('option', { value: k, selected: k === store.get('guests_sort', 'last') }, l)));
   const card = h('div', { class: 'card' });
   main.append(h('div', { class: 'page-head' }, h('h1', {}, 'Гости'),
@@ -69,7 +69,8 @@ export async function viewGuests(main) {
   let timer, requestId = 0, page = 1;
   const load = async (more) => {
     const id = ++requestId;
-    store.set('guests_q', q.value); store.set('guests_sort', sort.value);
+    if (!main.isConnected) return;
+    G.guestQuery = q.value; store.set('guests_sort', sort.value);
     if (!more) page = 1;
     try {
       const r = await api('GET', '/api/guests/list?' + qs({ q: q.value.trim(), sort: sort.value, page }));

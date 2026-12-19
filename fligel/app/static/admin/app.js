@@ -4,7 +4,7 @@ import { viewAutoprice } from './autoprice.js';
 import { viewAutopilot } from './autopilot.js';
 import { viewAuth, viewResetPassword, viewWizard } from './auth.js';
 import { viewBoard } from './board.js';
-import { bookingDrawer, ensureBoardData } from './booking.js';
+import { bookingDrawer, clearDraft, ensureBoardData } from './booking.js';
 import { viewBilling } from './billing.js';
 import { viewBookings } from './bookings.js';
 import { viewChannels } from './channels.js';
@@ -101,6 +101,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 export async function boot() {
+  store.set('guests_q', null);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* без офлайн-режима тоже работаем */ });
   if (store.get('token')) {
     try { state.me = await api('GET', '/api/me'); } catch { state.me = null; }
@@ -309,8 +310,16 @@ export function moreSheet(items, route) {
 }
 
 export function logout() {
-  store.set('token', null); state.me = null; location.hash = '';
-  try { caches.delete('fligel-api-v1'); } catch { /* нет кэша */ }
+  clearDraft();
+  for (const key of ['token', 'propertyId', 'scope', 'guests_q']) store.set(key, null);
+  Object.assign(state, { me: null, propertyId: null, boardFrom: null, requests: 0,
+    bell: 0, conflicts: 0, tasks: 0, exportStale: 0, channelIssues: 0 });
+  Object.assign(G, { boardData: null, scopeCache: null, guestQuery: '', baseTitle: 'Флигель' });
+  updateTitle();
+  location.hash = '';
+  if ('caches' in window) {
+    for (const name of ['fligel-api-v1', 'fligel-api-v2']) caches.delete(name).catch(() => {});
+  }
   setOffline(false); render();
 }
 
@@ -351,7 +360,15 @@ export function scopeSeg(scope, onChange) {
 }
 
 hooks.logout = logout;
-window.addEventListener('online', () => { setOffline(false); if (state.me) render(); });
+window.addEventListener('storage', (e) => {
+  if (e.key === 'token' && e.oldValue !== e.newValue) location.reload();
+});
+window.addEventListener('online', () => {
+  setOffline(false);
+  if (G.drawerEl || G.modalEl) return;
+  if (state.me) render();
+  else if (store.get('token')) boot();
+});
 window.addEventListener('offline', () => setOffline(true));
 
 boot();

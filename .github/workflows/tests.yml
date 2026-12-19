@@ -84,6 +84,8 @@ jobs:
         run: python tests/ui_flows.py http://127.0.0.1:8000
       - name: Сквозные сценарии
         run: python tests/e2e.py http://127.0.0.1:8000
+      - name: Мобильный интерфейс и офлайн-доступ
+        run: python tests/pwa.py http://127.0.0.1:8000
       - name: Журнал сервера при сбое
         if: failure()
         run: tail -n 80 server.log

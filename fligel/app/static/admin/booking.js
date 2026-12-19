@@ -184,15 +184,16 @@ export async function printInvoice(b) {
   } catch (ex) { toast(ex.message, true); }
 }
 
+let draftTimer;
 export const DRAFT_KEY = 'draft_booking';
 export function loadDraft() {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-    if (!d || Date.now() - d.at > 3 * 3600 * 1000 || d.property !== state.propertyId) return null;
+    if (!d || d.owner !== state.me?.id || Date.now() - d.at > 3 * 3600 * 1000 || d.property !== state.propertyId) return null;
     return d.data;
   } catch { return null; }
 }
-export const clearDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } };
+export const clearDraft = () => { clearTimeout(draftTimer); try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } };
 
 export async function bookingDrawer(b, onSaved) {
   await ensureBoardData();
@@ -452,14 +453,13 @@ export async function bookingDrawer(b, onSaved) {
     } catch (ex) { toast(ex.message, true); }
   };
   const guestHint = h('div', { style: { marginBottom: '10px' } });
-  let draftTimer;
   const saveDraft = () => {
     if (!isNew || readOnly) return;
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
       const data = { room_id: f.room_id.value, check_in: f.check_in.value, check_out: f.check_out.value, guest_name: f.guest_name?.value || '', guest_phone: f.guest_phone?.value || '', guest_email: f.guest_email?.value || '', notes: f.notes.value, guests_count: f.guests_count?.value || 1, status: status.value };
       if (!data.guest_name && !data.guest_phone && !data.guest_email && !data.notes) { clearDraft(); return; }
-      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), property: state.propertyId, data })); } catch { /* приватный режим */ }
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), owner: state.me.id, property: state.propertyId, data })); } catch { /* приватный режим */ }
     }, 400);
   };
   const guestHistoryBox = h('div', { style: { display: 'none', marginBottom: '14px' } });

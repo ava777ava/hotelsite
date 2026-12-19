@@ -1,5 +1,5 @@
 // Флигель — интерфейс администратора (раздел «настройки»). ES-модуль без сборки.
-import { render, switchProperty } from './app.js';
+import { logout, render, switchProperty } from './app.js';
 import { ROLE, SOURCE, api, closeDrawer, closeModal, downloadCsv, fmtMoney, h, icon, nightsWord, openDrawer, openModal, pad, state, store, toast } from './core.js';
 import { templatesCard } from './guests.js';
 import { count } from './ui.js';
@@ -362,7 +362,7 @@ export function deleteAccountDialog() {
     go.disabled = true;
     try {
       await api('POST', '/api/account/delete', { password: pass.value });
-      closeModal(); store.set('token', null); state.me = null; location.hash = ''; render(); toast('Аккаунт удалён');
+      logout(); toast('Аккаунт удалён');
     } catch (ex) { err.textContent = ex.message; err.style.display = ''; go.disabled = false; }
   } }, 'Удалить навсегда');
   word.addEventListener('input', () => { go.disabled = word.value.trim().toUpperCase() !== 'УДАЛИТЬ'; });
