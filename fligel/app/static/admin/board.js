@@ -56,33 +56,51 @@ export const hiddenTypes = () => { try { return new Set(JSON.parse(store.get('bo
 export async function viewBoard(main) {
   if (!state.boardFrom) state.boardFrom = addDays(todayISO(), -2);
   applyZoom();
+  main.classList.add('planner');
   const head = h('div', { class: 'page-head' }, h('h1', {}, 'Шахматка'));
-  let dateIn;
+  const dateTitle = h('span');
+  const dateIn = h('input', { type: 'date', lang: 'ru', 'aria-label': 'Начало периода',
+    onchange: () => { state.boardFrom = dateIn.value || state.boardFrom; load(true); } });
+  const typeFilter = h('div', { class: 'type-filter', id: 'room-types' });
+  const typeTitle = h('span');
+  const typesButton = h('button', { class: 'btn room-types', hidden: true, 'aria-expanded': 'false', 'aria-controls': 'room-types', onclick: () => {
+    typesButton.setAttribute('aria-expanded', String(typeFilter.classList.toggle('expanded')));
+  } }, icon('filter'), typeTitle);
   const tools = h('div', { class: 'board-tools' },
-    h('button', { class: 'btn icon', title: 'Раньше (←)', 'aria-label': 'Неделю назад', onclick: () => shift(-7) }, icon('left')),
-    h('button', { class: 'btn', onclick: () => { state.boardFrom = addDays(todayISO(), -2); load(); } }, 'Сегодня'),
-    h('button', { class: 'btn icon', title: 'Позже (→)', 'aria-label': 'Неделю вперёд', onclick: () => shift(7) }, icon('right')),
-    dateIn = h('input', { class: 'input', type: 'date', style: { width: '150px' }, value: state.boardFrom, onchange: (e) => { if (e.target.value) { state.boardFrom = e.target.value; load(); } } }),
+    h('label', { class: 'today-date-field' }, dateTitle, icon('down'), dateIn),
+    h('div', { class: 'board-step' },
+      h('button', { class: 'btn icon', title: 'Раньше (←)', 'aria-label': 'Неделю назад', onclick: () => shift(-7) }, icon('left')),
+      h('button', { class: 'btn', onclick: () => G.boardActions.today() }, 'Сегодня'),
+      h('button', { class: 'btn icon', title: 'Позже (→)', 'aria-label': 'Неделю вперёд', onclick: () => shift(7) }, icon('right'))),
+    typesButton,
     h('div', { class: 'seg zoom-seg', role: 'group', 'aria-label': 'Масштаб' }, [[14, '2 нед', 'Две недели'], [31, 'Месяц', 'Месяц'], [92, '3 мес', 'Три месяца']].map(([n, l, t]) =>
-      h('button', { type: 'button', class: state.boardDays === n ? 'on' : '', title: t, onclick: (e) => {
+      h('button', { type: 'button', class: state.boardDays === n ? 'on' : '', 'aria-pressed': String(state.boardDays === n), title: t, onclick: (e) => {
         state.boardDays = n; store.set('board_days', String(n)); applyZoom();
-        e.currentTarget.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); load();
+        for (const x of e.currentTarget.parentNode.children) {
+          x.classList.toggle('on', x === e.currentTarget);
+          x.setAttribute('aria-pressed', String(x === e.currentTarget));
+        }
+        load(true);
       } }, l))),
-    can('manager') ? h('button', { class: 'btn primary', onclick: () => bookingDrawer({}) }, icon('plus'), 'Бронь') : null);
+    can('manager') ? h('button', { class: 'btn primary', onclick: () => bookingDrawer({}, load) }, icon('plus'), 'Бронь') : null);
   head.append(tools);
   const banner = h('div');
-  const typeFilter = h('div', { class: 'type-filter' });
   const onboard = h('div');
   const card = h('div', { class: 'card board-card' }, skeleton(9, 'board'));
-  main.append(head, onboard, banner, typeFilter, card);
+  main.append(head, banner, typeFilter, card, onboard);
   if (can('manager') && !store.get('onboardHidden')) drawOnboarding(onboard);
 
-  const shift = (n) => { state.boardFrom = addDays(state.boardFrom, n); load(); };
-  G.boardActions = { shift, today: () => { state.boardFrom = addDays(todayISO(), -2); load(); } };
-  const load = async () => {
+  const shift = (n) => { state.boardFrom = addDays(state.boardFrom, n); load(true); };
+  G.boardActions = { shift, today: () => { state.boardFrom = addDays(todayISO(), -2); load(true); } };
+  let latest = 0;
+  const load = async (resetScroll = false) => {
+    const request = ++latest;
     dateIn.value = state.boardFrom;
+    dateTitle.textContent = fmtDate(state.boardFrom) + ' ' + parseISO(state.boardFrom).getFullYear();
     try {
-      G.boardData = await api('GET', (state.me.role === 'landlord' ? '/api/landlord/board?' : '/api/board?') + qs({ property_id: state.propertyId, from: state.boardFrom, days: state.boardDays }));
+      const data = await api('GET', (state.me.role === 'landlord' ? '/api/landlord/board?' : '/api/board?') + qs({ property_id: state.propertyId, from: state.boardFrom, days: state.boardDays }));
+      if (request !== latest || !main.isConnected) return;
+      G.boardData = data;
       state.conflicts = G.boardData.open_conflicts;
       banner.innerHTML = '';
       if (G.boardData.open_conflicts) {
@@ -92,21 +110,29 @@ export async function viewBoard(main) {
       }
       // при автообновлении не сбрасываем прокрутку шахматки
       const old = card.querySelector('.board-scroll');
-      const pos = old ? [old.scrollLeft, old.scrollTop] : null;
+      const pos = old && !resetScroll ? [old.scrollLeft, old.scrollTop] : null;
       card.innerHTML = '';
       const hidden = hiddenTypes();
       typeFilter.innerHTML = '';
+      const types = data.room_types;
+      if (types.every((t) => hidden.has(t.id))) types.forEach((t) => hidden.delete(t.id));
+      const visible = types.filter((t) => !hidden.has(t.id));
+      typesButton.hidden = types.length <= 1;
+      typeTitle.textContent = visible.length === types.length ? 'Все номера' : visible.length === 1 ? visible[0].name : `Выбрано ${visible.length}`;
       if (G.boardData.room_types.length > 1) {
-        typeFilter.append(h('span', { class: 'muted small' }, 'Категории:'), ...G.boardData.room_types.map((t) => h('button', { type: 'button', class: 'chip' + (hidden.has(t.id) ? '' : ' on'), onclick: () => {
-          const hs = hiddenTypes(); if (hs.has(t.id)) hs.delete(t.id); else hs.add(t.id);
-          if (hs.size >= G.boardData.room_types.length) hs.clear();
-          store.set('board_hidden', JSON.stringify([...hs])); load();
+        typeFilter.append(h('span', { class: 'muted small' }, 'Категории:'), ...types.map((t) => h('button', { type: 'button', class: 'chip' + (hidden.has(t.id) ? '' : ' on'), 'aria-pressed': String(!hidden.has(t.id)), onclick: () => {
+          if (hidden.has(t.id)) hidden.delete(t.id); else hidden.add(t.id);
+          if (types.every((u) => hidden.has(u.id))) types.forEach((u) => hidden.delete(u.id));
+          store.set('board_hidden', JSON.stringify([...hidden])); load();
         } }, t.name)));
       }
-      card.append(drawBoard({ ...G.boardData, room_types: G.boardData.room_types.filter((t) => !hidden.has(t.id)) }, load));
+      card.append(drawBoard({ ...data, room_types: visible }, load));
       const fresh = card.querySelector('.board-scroll');
       if (pos && fresh) { fresh.scrollLeft = pos[0]; fresh.scrollTop = pos[1]; }
-    } catch (ex) { if (!card.querySelector('.board')) { card.innerHTML = ''; card.append(h('div', { class: 'empty' }, ex.message)); } }
+    } catch (ex) {
+      if (request !== latest || !main.isConnected) return;
+      if (resetScroll || !card.querySelector('.board')) card.replaceChildren(h('div', { class: 'empty' }, ex.message));
+    }
   };
   load();
   autoRefresh(load);
@@ -401,22 +427,37 @@ export function drawBoard(data, reload) {
       (byRoom[room.id] || []).forEach((b) => {
         let s = diffDays(days[0], b.check_in);
         let e = diffDays(days[0], b.check_out);
-        const cutL = s < 0; const cutR = e > days.length;
+        const cutL = s < 0; const cutR = e >= days.length;
         const left = cutL ? 0 : (s + 0.5) * cellW;
         const right = cutR ? days.length * cellW : (e + 0.5) * cellW;
         const nights = diffDays(b.check_in, b.check_out);
         const label = b.status === 'blocked' ? 'Закрыто' : (b.guest_name || SOURCE[b.source]);
+        const width = Math.max(right - left - 4, 12);
+        const tiny = width < 60 || (width < 95 && flags[b.id]?.birthday);
+        const name = label.trim().split(/\s+/);
+        let caption = label;
+        if (tiny) caption = name.slice(0, width < 29 ? 1 : 2).map((word) => word[0]).join('').toUpperCase();
+        else if (width < 80) caption = name[0];
+        else if (width < 135 && name.length > 1) caption = `${name[0]} ${name[1][0]}.`;
+        const source = b.status !== 'blocked' && b.guest_name && width >= 34
+          ? (tiny ? SOURCE_ABBR[b.source] : SOURCE[b.source]) : null;
         const draggable = can('manager') && !b.feed_id;
         const bar = h('div', {
-          class: `bar ${b.status}${b.group_id ? ' grouped' : ''}${cutL ? ' cut-left' : ''}${cutR ? ' cut-right' : ''}${draggable ? ' draggable' : ''}`,
-          style: { left: `${left + 2}px`, width: `${Math.max(right - left - 4, 12)}px`, background: `var(--src-${b.source})` },
+          role: state.me.role === 'landlord' ? null : 'button',
+          tabindex: state.me.role === 'landlord' ? null : '0',
+          'aria-label': `${label}, номер ${room.name}, ${fmtDate(b.check_in)} — ${fmtDate(b.check_out)}, ${SOURCE[b.source]}, ${STATUS[b.status]}`,
+          onkeydown: (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); bar.click(); }
+          },
+          class: `bar ${b.status}${tiny ? ' tiny' : ''}${b.group_id ? ' grouped' : ''}${cutL ? ' cut-left' : ''}${cutR ? ' cut-right' : ''}${draggable ? ' draggable' : ''}`,
+          style: { left: `${left + 2}px`, width: `${width}px` },
           title: `${label} · ${SOURCE[b.source]} · ${STATUS[b.status]}\n${fmtDate(b.check_in)} — ${fmtDate(b.check_out)}, ${nights} ${nightsWord(nights)}`
             + (draggable ? '\nПеретащите, чтобы перенести, или потяните за край, чтобы изменить длину' : ''),
-        }, h('span', { class: 'ttl' }, label),
-        b.status !== 'blocked' && b.source !== 'manual' && right - left < 130 ? h('span', { class: 'sb', title: SOURCE[b.source] }, SOURCE_ABBR[b.source]) : null,
+        }, h('span', { class: 'bar-copy' }, h('span', { class: 'ttl' }, h('span', { 'aria-hidden': 'true' }, caption), h('span', { class: 'accessible-name' }, label)),
+          source ? h('span', { class: 'src' }, source) : null),
         flags[b.id]?.blacklisted ? h('span', { class: 'flag', title: 'Гость в чёрном списке' }, '⛔') : null,
-        flags[b.id]?.birthday ? h('span', { class: 'flag', title: `День рождения гостя: ${fmtDate(flags[b.id].birthday)}` }, '🎂') : null,
-        b.status !== 'blocked' && b.guest_name && right - left > 120 ? h('span', { class: 'src' }, SOURCE[b.source]) : null);
+        flags[b.id]?.birthday ? h('span', { class: 'flag', title: `День рождения гостя: ${fmtDate(flags[b.id].birthday)}` }, '🎂') : null);
+        bar.style.setProperty('--channel', `var(--src-${b.status === 'blocked' ? 'blocked' : b.source}, var(--src-other))`);
         bindBarDrag(bar, b, room, draggable, { days, cellW, roomRows, reload });
         track.append(bar);
       });
@@ -433,13 +474,9 @@ export function drawBoard(data, reload) {
     ['direct', 'manual', 'avito', 'yandex', 'sutochno', 'ostrovok'].map((s) => h('span', {}, h('i', { class: 'dot', style: { background: `var(--src-${s})` } }), SOURCE[s])),
     h('span', {}, h('i', { class: 'dot', style: { background: 'repeating-linear-gradient(135deg,#9AA296 0 3px,#C9CEC5 3px 6px)' } }), 'Даты закрыты'),
     h('span', {}, 'Штриховка — заявка, ждёт подтверждения'),
-    can('manager') ? h('span', { style: { marginLeft: 'auto' } }, 'Протяните по свободным клеткам, чтобы создать бронь') : null);
+    can('manager') ? h('span', { style: { marginLeft: 'auto' } }, matchMedia('(pointer: coarse)').matches
+      ? 'Коснитесь свободной клетки, чтобы создать бронь' : 'Протяните по свободным клеткам, чтобы создать бронь') : null);
   const scroll = h('div', { class: 'board-scroll' }, board);
-  // прокрутить к сегодняшнему дню на узких экранах
-  requestAnimationFrame(() => {
-    const idx = days.indexOf(today);
-    if (idx > 2 && scroll.scrollLeft === 0) scroll.scrollTo({ left: (idx - 1) * cellW, behavior: 'smooth' });
-  });
   return h('div', {}, scroll, notesBox, legend);
 }
 

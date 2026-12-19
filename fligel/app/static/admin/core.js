@@ -52,6 +52,13 @@ export function h(tag, attrs = {}, ...children) {
 }
 
 export const ICONS = {
+  hotel: '<path d="M3 21h18M5 21V5l12-2v18m0-12h3v12M9 9h.5m3-.5h.5M9 13h.5m3-.5h.5M9 21v-4h4v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>',
+  down: '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  sparkle: '<path d="M10 3c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9ZM19 2v5m-2.5-2.5h5M19 17v4m-2-2h4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>',
+  wallet: '<path d="M18 7V4q0-1-1-1L5 5q-2 .4-2 3v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H5m16 4h-5a2.5 2.5 0 0 0 0 5h5m-4-2.5h.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+  tools: '<path d="M14 4a5.5 5.5 0 0 0-3 7L4 18a2 2 0 0 0 3 3l7-7a5.5 5.5 0 0 0 7-7l-4 4-4-4 4-4q-1.5-.4-3 1Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l2 3h4l2-3h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+  filter: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
   calendar: '<path d="M6 5h12a3 3 0 013 3v10a3 3 0 01-3 3H6a3 3 0 01-3-3V8a3 3 0 013-3ZM7.5 3v4m9-4v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
   checkIn: '<path d="M14 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M3 12h12m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
   checkOut: '<path d="M10 3H6a2 2 0 00-2 2v14a2 2 0 002 2h4m0-9h11m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -88,6 +95,28 @@ export const ICONS = {
   user: '<circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4.5 20c1.2-4 4-6 7.5-6s6.3 2 7.5 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
 };
 export const icon = (name) => { const s = h('span'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`; return s.firstChild; };
+
+// На телефоне строка становится карточкой. При повороте экрана оставляем
+// поиск и текущую страницу списка, без дублирования записей в разметке.
+export function responsiveRows(container) {
+  const narrow = matchMedia('(max-width: 760px)');
+  const redraw = new WeakMap();
+  let mobile = narrow.matches;
+  const observer = new ResizeObserver(() => {
+    if (!container.isConnected) { observer.disconnect(); return; }
+    if (mobile === narrow.matches) return;
+    mobile = narrow.matches;
+    for (const tr of container.querySelectorAll('tbody tr')) redraw.get(tr)?.();
+  });
+  observer.observe(container);
+  return (open, cells) => {
+    const tr = h('tr', { class: 'click', onclick: open });
+    const draw = () => tr.replaceChildren(...cells(mobile).flat().filter(Boolean));
+    draw();
+    redraw.set(tr, draw);
+    return tr;
+  };
+}
 
 export const WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 export const MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -142,8 +171,11 @@ export function toastUndo(msg, undo, after, seconds = 8) {
 export function applyTheme() {
   const t = (() => { try { return localStorage.getItem('theme') || 'auto'; } catch { return 'auto'; } })();
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#151b19' : '#f5f7f5');
 }
 applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 export const store = {
   get(k, def = null) { try { return localStorage.getItem(k) ?? def; } catch { return def; } },
@@ -251,7 +283,7 @@ export function openDrawer(title, body, foot, opts = {}) {
   }
   document.body.append(G.drawerEl);
   document.addEventListener('keydown', escClose);
-  setTimeout(() => G.drawerEl?.querySelector('input:not([type=hidden]):not([readonly]), select')?.focus(), 50);
+  if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => G.drawerEl?.querySelector('input:not([type=hidden]):not([readonly]), select')?.focus(), 50);
 }
 
 export function closeModal(dismissed = false) {

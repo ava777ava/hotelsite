@@ -211,9 +211,11 @@ export async function bookingDrawer(b, onSaved) {
   const status = { value: b.status || 'confirmed' };
   const note = h('div', { class: 'note', style: { display: 'none' } });
   const totalEl = h('b');
+  const quickTotal = h('div', { class: 'booking-total' });
   const nightsEl = h('span', { class: 'muted' });
   const breakdownEl = h('div', { class: 'muted small breakdown' });
   const freeBox = h('div', { class: 'free-box', style: { display: 'none' } });
+  const gapHint = h('div', { class: 'note warn gap-hint', hidden: true });
 
   const inp = (key, label, attrs = {}) => h('label', { class: 'field' }, h('span', {}, label),
     f[key] = h('input', { class: 'input', value: b[key] ?? '', disabled: readOnly, ...attrs }));
@@ -223,20 +225,23 @@ export async function bookingDrawer(b, onSaved) {
   const drawSeg = () => {
     statusSeg.innerHTML = '';
     [['confirmed', 'Подтверждена'], ['pending', 'Заявка'], ['blocked', 'Закрыть даты']].forEach(([k, l]) => {
-      statusSeg.append(h('button', { type: 'button', class: status.value === k ? 'on' : '', style: { flex: 1 }, disabled: readOnly || (imported && k !== status.value),
+      statusSeg.append(h('button', { type: 'button', class: status.value === k ? 'on' : '', 'aria-pressed': String(status.value === k), style: { flex: 1 }, disabled: readOnly || (imported && k !== status.value),
         onclick: () => { status.value = k; drawSeg(); guestBox.style.display = k === 'blocked' ? 'none' : ''; requote(); } }, l));
     });
   };
   drawSeg();
 
   f.room_id = h('select', { class: 'input', disabled: readOnly || imported, onchange: requote },
+    isNew && !b.room_id ? h('option', { value: '', disabled: true, selected: true }, 'Выберите номер') : null,
     rooms.map((r) => h('option', { value: r.id, selected: r.id === b.room_id }, `${r.name} · ${r.type}`)));
   f.check_in = h('input', { class: 'input', type: 'date', value: b.check_in || todayISO(), disabled: readOnly || imported, onchange: () => {
+    if (!f.check_in.value) { requote(); return; }
     if (f.check_out.value <= f.check_in.value) f.check_out.value = addDays(f.check_in.value, 1);
     f.check_out.min = addDays(f.check_in.value, 1);
     requote();
   } });
   f.check_out = h('input', { class: 'input', type: 'date', value: b.check_out || addDays(b.check_in || todayISO(), 1), disabled: readOnly || imported, onchange: requote });
+  f.check_out.min = addDays(f.check_in.value, 1);
   f.source = h('select', { class: 'input', disabled: readOnly || imported },
     Object.entries(SOURCE).map(([k, l]) => h('option', { value: k, selected: (b.source || 'manual') === k }, l)));
   f.rate_plan_id = h('select', { class: 'input', disabled: readOnly || imported || !isNew, onchange: () => { priceTouched = false; requote(); } });
@@ -245,9 +250,10 @@ export async function bookingDrawer(b, onSaved) {
   async function loadPlans() {
     const room = rooms.find((r) => r.id === f.room_id.value);
     if (!room || room.room_type_id === planTypeId) return;
-    planTypeId = room.room_type_id;
     let plans = [];
-    try { plans = (await api('GET', `/api/room-types/${planTypeId}/plans`)).filter((x) => x.active || x.id === b.rate_plan_id); } catch { /* нет прав — без тарифов */ }
+    try { plans = (await api('GET', `/api/room-types/${room.room_type_id}/plans`)).filter((x) => x.active || x.id === b.rate_plan_id); } catch { /* нет прав — без тарифов */ }
+    if (room.id !== f.room_id.value || room.room_type_id === planTypeId) return;
+    planTypeId = room.room_type_id;
     const keep = f.rate_plan_id.value || b.rate_plan_id || '';
     f.rate_plan_id.innerHTML = '';
     f.rate_plan_id.append(h('option', { value: '' }, 'Базовый'), plans.map((x) => h('option', { value: x.id, selected: x.id === keep }, x.name + (Number(x.percent_delta) || Number(x.fixed_delta) ? '' : ''))));
@@ -256,16 +262,26 @@ export async function bookingDrawer(b, onSaved) {
   }
   f.notes = h('textarea', { class: 'input', disabled: readOnly }, b.notes || '');
 
-  let quoteTimer;
-  async function requote() {
+  let quoteTimer, quoteSeq = 0;
+  function requote() {
+    const seq = ++quoteSeq;
     clearTimeout(quoteTimer);
+    drawDates();
+    gapHint.hidden = true;
+    if (isNew && !priceTouched) { f.total_price.value = ''; updateTotal(); }
+    if (status.value === 'blocked' || !f.check_in.value || !f.check_out.value || f.check_out.value <= f.check_in.value) freeBox.style.display = 'none';
+    if (!f.check_in.value || !f.check_out.value || f.check_out.value <= f.check_in.value) return;
     quoteTimer = setTimeout(async () => {
-      if (!f.check_in.value || !f.check_out.value || f.check_out.value <= f.check_in.value) return;
       try {
+        // Только для пустой формы. Явный выбор в шахматке и черновик сохраняем.
+        const free = loadFree(seq);
+        if (!f.room_id.value) await free;
+        if (seq !== quoteSeq || !f.room_id.value) return;
         await loadPlans();
-        loadFree();
+        if (seq !== quoteSeq) return;
         const q = await api('GET', '/api/bookings/quote?' + qs({ room_id: f.room_id.value, check_in: f.check_in.value, check_out: f.check_out.value, exclude: b.id,
           guests: f.guests_count?.value || 1, rate_plan_id: f.rate_plan_id.value }));
+        if (seq !== quoteSeq) return;
         nightsEl.textContent = `${count(q.nights, 'night')}, ${dateRange(f.check_in.value, f.check_out.value)} · заезд ${humanDay(f.check_in.value)}`;
         nightsEl.title = (q.breakdown || []).map((x) => `${x.label}: ${fmtMoney(x.amount)}`).join('\n');
         breakdownEl.innerHTML = '';
@@ -277,34 +293,45 @@ export async function bookingDrawer(b, onSaved) {
         if (q.closed_dates.length && status.value !== 'blocked') warn.push('Продажи на часть дат закрыты');
         if (q.nights < q.min_stay && status.value !== 'blocked') warn.push(`Минимальный срок — ${q.min_stay} ${nightsWord(q.min_stay)}`);
         if (warn.length) { note.className = 'note bad'; note.textContent = warn.join(' ') + (q.busy ? ' Свободные номера — под датами, нажмите на нужный.' : ''); note.style.display = ''; }
-        else if (q.gaps?.length && status.value !== 'blocked') { note.className = 'note warn'; note.textContent = q.gaps.join('. ') + '.'; note.style.display = ''; }
-        else if (!imported && !(b.status === 'pending' && b.source === 'direct' && b.hold_expires_at)) note.style.display = 'none';
+        else {
+          if (q.gaps?.length && status.value !== 'blocked') {
+            gapHint.textContent = q.gaps.join('. ') + '.';
+            gapHint.hidden = false;
+          }
+          if (note.classList.contains('bad')) note.style.display = 'none';
+        }
       } catch { /* покажем при сохранении */ }
-    }, 200);
+    }, f.room_id.value ? 150 : 0);
   }
   // Свободные номера на выбранные даты: удобно, когда гость звонит и спрашивает «что есть»
-  let freeSeq = 0;
-  async function loadFree() {
+  async function loadFree(seq) {
     if (readOnly || imported || status.value === 'blocked' || (!isNew && b.status === 'cancelled')) { freeBox.style.display = 'none'; return; }
-    const seq = ++freeSeq;
     try {
       const r = await api('GET', '/api/bookings/free-rooms?' + qs({ property_id: state.propertyId, check_in: f.check_in.value, check_out: f.check_out.value, guests: f.guests_count?.value || 1, exclude: b.id }));
-      if (seq !== freeSeq) return;
+      if (seq !== quoteSeq) return;
       freeBox.innerHTML = '';
       const rows = r.types.filter((t) => t.rooms.length);
       if (!rows.length) { freeBox.append(h('div', { class: 'note bad' }, 'На эти даты свободных номеров нет. Попробуйте сдвинуть даты.')); freeBox.style.display = ''; return; }
-      freeBox.append(h('div', { class: 'muted small', style: { marginBottom: '4px' } }, 'Свободны на эти даты (нажмите, чтобы выбрать):'),
+      if (isNew && !f.room_id.value) {
+        const option = rows.find((t) => t.fits && !t.closed && t.nights >= t.min_stay);
+        if (option) {
+          f.room_id.value = option.rooms[0].id;
+          if (extraBox.style.display !== 'none') drawExtra();
+        }
+      }
+      freeBox.append(h('div', { class: 'muted small', style: { marginBottom: '4px' } }, 'Свободны на эти даты'),
         ...rows.map((t) => h('div', { class: 'type-filter', style: { margin: '0 0 4px' } },
           h('span', { class: 'small', style: { minWidth: '88px', fontWeight: 600 } }, t.type, !t.fits ? h('small', { class: 'muted' }, ` до ${t.capacity}`) : null),
-          ...t.rooms.map((rm) => h('button', { type: 'button', class: 'chip' + (rm.id === f.room_id.value ? ' on' : ''), disabled: readOnly,
-            onclick: () => { f.room_id.value = rm.id; priceTouched = !isNew; requote(); } }, rm.name)),
+          ...t.rooms.map((rm) => h('button', { type: 'button', class: 'chip' + (rm.id === f.room_id.value ? ' on' : ''), 'aria-pressed': String(rm.id === f.room_id.value), disabled: readOnly,
+            onclick: () => { f.room_id.value = rm.id; priceTouched = !isNew; f.room_id.dispatchEvent(new Event('change', { bubbles: true })); } }, rm.name)),
           h('span', { class: 'muted small' }, fmtMoney(t.price)))));
       freeBox.style.display = '';
-    } catch { freeBox.style.display = 'none'; }
+    } catch { if (seq === quoteSeq) freeBox.style.display = 'none'; }
   }
   const updateTotal = () => {
     const total = Number(f.total_price.value || 0); const paid = Number(f.paid_amount ? f.paid_amount.value || 0 : b.paid_amount || 0);
     totalEl.textContent = fmtMoney(total);
+    quickTotal.replaceChildren(h('span', {}, 'За проживание'), h('b', {}, f.total_price.value ? fmtMoney(total) : '—'));
     const pm = document.querySelector('.drawer [data-prepay]'); if (pm) pm.style.display = paid > 0 ? '' : 'none';
     totalEl.title = paid ? `Оплачено ${fmtMoney(paid)}, к оплате ${fmtMoney(total - paid)}` : '';
   };
@@ -333,9 +360,11 @@ export async function bookingDrawer(b, onSaved) {
     extraHint.textContent = `Будет создано броней: ${extra.size + 1}. Цена каждого номера считается по его тарифу, оплату можно вносить в любую.`;
   };
   f.room_id.addEventListener('change', () => { if (extraBox.style.display !== 'none') drawExtra(); });
-  const extraToggle = isNew && !readOnly ? h('button', { type: 'button', class: 'btn small ghost', style: { marginBottom: '10px' }, onclick: () => {
+  const extraToggle = isNew && !readOnly ? h('button', { type: 'button', class: 'btn small ghost extra-toggle', 'aria-expanded': 'false', style: { marginBottom: '10px' }, onclick: () => {
     extraBox.style.display = extraBox.style.display === 'none' ? '' : 'none'; if (extraBox.style.display === '') drawExtra(); else { extra.clear(); extraHint.style.display = 'none'; }
-  } }, '+ Ещё номера для этого гостя') : null;
+    extraToggle.setAttribute('aria-expanded', String(extraBox.style.display !== 'none'));
+    extraToggle.textContent = extraBox.style.display !== 'none' ? 'Убрать дополнительные номера' : '+ Ещё один номер';
+  } }, '+ Ещё один номер') : null;
   // связанные брони (группа / части переселения)
   const groupBox = h('div', { style: { display: 'none', marginBottom: '14px' } });
   if (!isNew && b.group_id) api('GET', `/api/bookings/${b.id}/group`).then((list) => {
@@ -352,18 +381,34 @@ export async function bookingDrawer(b, onSaved) {
         try { await api('DELETE', `/api/bookings/${b.id}?group=1`); toast('Группа отменена'); closeDrawer(); onSaved ? onSaved() : render(); } catch (ex) { toast(ex.message, true); }
       } }, 'Отменить всю группу') : null);
   }).catch(() => {});
-  const drawDraftSoon = () => f.check_out.dispatchEvent(new Event('change', { bubbles: true }));
+  const arrivalLabel = h('span'), departureLabel = h('span');
+  const dateField = (label, text, input) => h('label', { class: 'field' }, h('span', {}, label),
+    h('span', { class: 'booking-date' }, icon('calendar'), text, input));
+  const nights = [1, 2, 3, 5, 7, 14].map((n) => h('button', { type: 'button', class: 'chip', value: n, onclick: () => {
+    f.check_out.value = addDays(f.check_in.value, n);
+    f.check_out.dispatchEvent(new Event('change', { bubbles: true }));
+  } }, n));
+  function drawDates() {
+    const start = f.check_in.value, end = f.check_out.value;
+    const dateText = (value) => value ? `${fmtDate(value)} ${value.slice(0, 4)}` : 'Указать дату';
+    arrivalLabel.textContent = dateText(start);
+    departureLabel.textContent = dateText(end);
+    const length = start && end ? diffDays(start, end) : 0;
+    for (const button of nights) {
+      button.disabled = !start;
+      button.setAttribute('aria-pressed', String(Number(button.value) === length));
+    }
+  }
   const ref = String(b.id || '').slice(0, 8).toUpperCase();
-  const body = h('div', {},
+  const body = h('div', { class: 'booking-form' },
+    isNew && state.me.properties.length > 1 ? h('div', { class: 'booking-property' }, icon('hotel'), G.boardData.property.name) : null,
     note,
     ref ? h('div', { class: 'ref-line muted' }, `Бронь № ${ref}`, h('button', { type: 'button', class: 'link', onclick: () => copyText(ref, 'Номер брони скопирован') }, 'скопировать')) : null,
     statusSeg,
-    h('label', { class: 'field' }, h('span', {}, 'Номер'), f.room_id),
-    extraToggle, extraBox, extraHint,
-    h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', {}, 'Заезд'), f.check_in), h('label', { class: 'field' }, h('span', {}, 'Выезд'), f.check_out)),
-    readOnly || imported ? null : h('div', { class: 'nights-chips' }, h('span', { class: 'muted small' }, 'Ночей:'),
-      [1, 2, 3, 5, 7, 14].map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { f.check_out.value = addDays(f.check_in.value, n); drawDraftSoon(); requote(); } }, n))),
-    freeBox,
+    h('div', { class: 'row2' }, dateField('Заезд', arrivalLabel, f.check_in), dateField('Выезд', departureLabel, f.check_out)),
+    readOnly || imported ? null : h('div', { class: 'nights-chips' }, h('span', { class: 'muted small' }, 'Ночей'), nights),
+    h('div', { class: 'room-pick' }, h('label', { class: 'field' }, h('span', {}, 'Номер'), f.room_id), extraToggle),
+    extraBox, extraHint, freeBox, gapHint,
     groupBox,
     guestBox,
     h('label', { class: 'field' }, h('span', {}, 'Комментарий'), f.notes));
@@ -486,6 +531,10 @@ export async function bookingDrawer(b, onSaved) {
 
   let offerConfirmation = null;
   const save = h('button', { class: 'btn primary', onclick: async () => {
+    if (!f.room_id.value && !imported) { f.room_id.focus(); toast('Выберите номер', true); return; }
+    if (!f.check_in.value || !f.check_out.value || f.check_out.value <= f.check_in.value) {
+      toast('Укажите даты заезда и выезда', true); return;
+    }
     save.disabled = true;
     const payload = {
       room_id: f.room_id.value, check_in: f.check_in.value, check_out: f.check_out.value, status: status.value,
@@ -526,7 +575,7 @@ export async function bookingDrawer(b, onSaved) {
   } }, b.status === 'blocked' && !imported ? 'Открыть даты' : 'Отменить бронь') : null;
 
   const title = isNew ? 'Новая бронь' : (b.status === 'blocked' ? 'Закрытые даты' : (b.guest_name || `Бронь ${SOURCE[b.source]}`));
-  openDrawer(title, body, readOnly ? null : [remove, h('span', { class: 'spacer' }), h('button', { class: 'btn foot-close', onclick: requestCloseDrawer }, 'Закрыть'), save],
+  openDrawer(title, body, readOnly ? null : [remove, isNew ? quickTotal : null, h('span', { class: 'spacer' }), h('button', { class: 'btn foot-close', onclick: requestCloseDrawer }, 'Закрыть'), save],
     { guard: !readOnly, onDismiss: isNew ? () => true : undefined });
   if (isNew) { body.addEventListener('input', saveDraft); body.addEventListener('change', saveDraft); }
   // Enter в обычном поле сохраняет бронь (в заметке и в блоке платежей — нет)

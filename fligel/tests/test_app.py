@@ -1191,6 +1191,13 @@ class LaunchReadinessTests(Base):
         self.assertIn("/legal/privacy", self.client.get("/sitemap.xml").text)
         m = self.client.get("/manifest.webmanifest").json()
         self.assertEqual(m["start_url"], "/app/")
+        self.assertEqual(m["id"], "/app/")
+        self.assertEqual(m["display"], "standalone")
+        self.assertEqual([s["url"] for s in m["shortcuts"]], ["/app/#/today", "/app/#/board"])
+        self.assertIn({"src": "/static/icons/app-maskable-512.png", "sizes": "512x512",
+                       "type": "image/png", "purpose": "maskable"}, m["icons"])
+        for icon in m["icons"]:
+            self.assertEqual(self.client.get(icon["src"]).status_code, 200)
         page = self.client.get("/net-takoj-stranitsy")
         self.assertEqual(page.status_code, 404)
         self.assertIn("Такой страницы нет", page.text)

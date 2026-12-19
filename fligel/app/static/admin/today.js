@@ -1,79 +1,173 @@
 // Флигель — интерфейс администратора (раздел «сегодня»). ES-модуль без сборки.
-import { autoRefresh, scopeSeg } from './app.js';
+import { autoRefresh, jumpToBooking, scopeSeg } from './app.js';
 import { bookingDrawer } from './booking.js';
 import { MONTHS_NOM, SOURCE, WD, addDays, api, can, fmtDate, fmtMoney, fmtShort, h, icon, letterhead, pad, parseISO, qs, state, toast, todayISO } from './core.js';
-import { kpiCard } from './reports.js';
-import { plural, count } from './ui.js';
+import { plural, count, dateRange, skeleton } from './ui.js';
 
 // ---------- сегодня ----------
 export async function viewToday(main) {
   let day = todayISO();
   let lastData = null;
+  let requestId = 0;
+  let selected = 'in';
   const scope = { value: 'current' };
-  const content = h('div');
-  const dateInput = h('input', { class: 'input', type: 'date', value: day, style: { width: '160px' }, onchange: (e) => { day = e.target.value || todayISO(); load(); } });
-  main.append(h('div', { class: 'page-head today-head' }, h('h1', {}, 'Сегодня'),
-    h('button', { class: 'btn icon', 'aria-label': 'Предыдущий день', onclick: () => { day = addDays(day, -1); dateInput.value = day; load(); } }, icon('left')),
-    dateInput,
-    h('button', { class: 'btn icon', 'aria-label': 'Следующий день', onclick: () => { day = addDays(day, 1); dateInput.value = day; load(); } }, icon('right')),
-    scopeSeg(scope, () => load()),
-    h('button', { class: 'btn', onclick: () => { day = todayISO(); dateInput.value = day; load(); } }, 'Сегодня'),
-    h('button', { class: 'btn mobile-new-book', onclick: () => bookingDrawer({}, load) }, icon('plus'), 'Новая бронь'),
-    h('button', { class: 'btn print-day', onclick: () => lastData && printDaySheet(day, lastData) }, icon('print'), 'Печать')), content);
-  const item = (b, kind) => {
-    const due = Number(b.total_price) - Number(b.paid_amount);
-    return h('div', { class: 'item', onclick: () => bookingDrawer(b, load) },
-      h('div', { class: 'room-chip' }, b.room_name),
-      h('div', { style: { flex: '1 1 150px', minWidth: 0 } },
-        h('div', { style: { fontWeight: 600 } }, b.guest_name || `Гость с площадки ${SOURCE[b.source]}`,
-          scope.value === 'all' ? h('span', { class: 'muted small', style: { fontWeight: 400 } }, ' · ', b.property_name) : null),
-        h('div', { class: 'muted small' }, `${fmtShort(b.check_in)} — ${fmtShort(b.check_out)} · ${count(b.guests_count, 'guest')} · ${SOURCE[b.source]}`),
-        kind === 'in' && (b.form_arrival || b.form_car || b.form_wishes) ? h('div', { class: 'small' }, '📝 ', [b.form_arrival ? `приедет в ${b.form_arrival}` : null, b.form_car ? `машина ${b.form_car}` : null, b.form_wishes ? 'есть пожелания' : null].filter(Boolean).join(' · ')) : null,
-        b.guest_phone ? h('a', { class: 'small tel', href: `tel:${b.guest_phone}`, onclick: (e) => e.stopPropagation() }, b.guest_phone) : null),
-      kind !== 'staying' && due > 0 && can('manager') ? h('span', { class: 'pill warn num' }, `к оплате ${fmtMoney(due)}`) : null,
-      b.status === 'pending' ? h('span', { class: 'pill warn' }, 'заявка') : null,
-      kind === 'out' && day === todayISO() ? cleaningControl(b) : null);
-  };
-  // Уборка: номер, из которого сегодня выезжают, «ждёт уборки», пока горничная (или любой сотрудник) не отметит его убранным
+  const content = h('div', { class: 'today-content' });
+  const title = h('h1');
+  const dateLabel = h('span');
+  const dateInput = h('input', { type: 'date', lang: 'ru', 'aria-label': 'Дата экрана «Сегодня»',
+    onchange: () => selectDate(dateInput.value || todayISO()) });
+  const dateField = h('label', { class: 'today-date-field' }, dateLabel, icon('down'), dateInput);
+  const reset = h('button', { class: 'day-reset', onclick: () => selectDate(todayISO()) }, 'Сегодня');
+  const week = h('div', { class: 'day-week', role: 'group', 'aria-label': 'Дни недели' });
+  const print = h('button', { class: 'btn print-day', onclick: () => lastData && printDaySheet(day, lastData) }, icon('print'), 'Печать');
+  const segment = scopeSeg(scope, () => {
+    const select = main.parentElement.querySelector('.property-select');
+    if (select) {
+      select.value = scope.value === 'all' ? 'all' : state.propertyId;
+      select.parentElement.querySelector('span').textContent = select.selectedOptions[0].text;
+    }
+    load(true);
+  });
+  main.classList.add('daily');
+  main.append(h('div', { class: 'page-head today-head' },
+    h('div', { class: 'day-title' }, title, h('div', { class: 'day-subtitle' }, dateField, reset)),
+    segment, print,
+    can('manager') ? h('button', { class: 'btn primary mobile-new-book', onclick: () =>
+      bookingDrawer({ check_in: day, check_out: addDays(day, 1) }, load) }, icon('plus'), 'Новая бронь') : null),
+  h('div', { class: 'day-strip' },
+    h('button', { class: 'step-day', 'aria-label': 'Предыдущий день', onclick: () => selectDate(addDays(day, -1)) }, icon('left')),
+    week,
+    h('button', { class: 'step-day', 'aria-label': 'Следующий день', onclick: () => selectDate(addDays(day, 1)) }, icon('right'))), content);
+
+  function selectDate(value) {
+    day = value;
+    const today = todayISO();
+    const d = parseISO(day);
+    const year = d.getFullYear() === parseISO(today).getFullYear() ? '' : ' ' + d.getFullYear();
+    title.textContent = day === today ? 'Сегодня' : day === addDays(today, 1) ? 'Завтра' : day === addDays(today, -1) ? 'Вчера' : 'Сводка дня';
+    dateInput.value = day;
+    dateLabel.textContent = `${fmtDate(day)}${year}, ${WD[d.getDay()].toLowerCase()}`;
+    reset.hidden = day === today;
+    const monday = addDays(day, -(d.getDay() + 6) % 7);
+    const restoreFocus = week.contains(document.activeElement);
+    week.replaceChildren(...Array.from({ length: 7 }, (_, i) => {
+      const iso = addDays(monday, i);
+      const date = parseISO(iso);
+      const wd = WD[date.getDay()];
+      return h('button', { class: 'week-day', 'aria-label': `${wd}, ${fmtDate(iso)}`, 'aria-current': iso === today ? 'date' : null,
+        'aria-pressed': String(iso === day), onclick: () => selectDate(iso) }, h('small', {}, wd), h('b', {}, date.getDate()));
+    }));
+    if (restoreFocus) week.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+    load(true);
+  }
+
+  // Свайп листает неделю, сохраняя выбранный день недели.
+  let start;
+  week.addEventListener('pointerdown', (e) => { if (e.isPrimary && e.pointerType === 'touch') start = [e.clientX, e.clientY]; });
+  week.addEventListener('pointercancel', () => { start = null; });
+  week.addEventListener('pointerup', (e) => {
+    if (!start) return;
+    const dx = e.clientX - start[0], dy = e.clientY - start[1];
+    start = null;
+    if (Math.abs(dx) > Math.max(45, 2 * Math.abs(dy))) selectDate(addDays(day, dx < 0 ? 7 : -7));
+  });
+
   const cleaningControl = (b) => {
-    const clean = b.room_cleaned_on && b.room_cleaned_on.slice(0, 10) === day;
+    const clean = b.room_cleaned_on?.slice(0, 10) === day;
     return h('button', {
-      class: 'btn small' + (clean ? ' ok-btn' : ''), title: clean ? 'Нажмите, чтобы снять отметку' : 'Отметить номер убранным',
+      class: 'clean-toggle', 'aria-pressed': String(!!clean), title: clean ? 'Снять отметку об уборке' : 'Отметить номер убранным',
       onclick: async (e) => {
-        e.stopPropagation();
-        try { await api('POST', `/api/rooms/${b.room_id}/cleaned`, { cleaned: !clean }); load(); } catch (ex) { toast(ex.message, true); }
+        const button = e.currentTarget;
+        button.disabled = true;
+        try { await api('POST', `/api/rooms/${b.room_id}/cleaned`, { cleaned: !clean }); await load(); }
+        catch (ex) { toast(ex.message, true); }
+        finally { button.disabled = false; }
       },
-    }, clean ? '✓ Убран' : 'Убрать');
+    }, clean ? '✓ Номер убран' : 'Отметить уборку');
   };
-  const block = (title, list, kind, emptyText) => h('div', { class: 'card' },
-    h('div', { class: 'card-head' }, h('h2', {}, title), h('span', { class: 'pill none num' }, list.length)),
-    list.length ? h('div', { class: 'day-list' }, list.map((b) => item(b, kind))) : h('div', { class: 'empty' }, emptyText));
-  const load = async () => {
+
+  function stayRow(b, kind) {
+    const due = Number(b.total_price) - Number(b.paid_amount);
+    const guest = b.guest_name || `Гость · ${SOURCE[b.source]}`;
+    const notes = kind === 'in' ? [b.form_arrival && `К ${b.form_arrival}`, b.form_car && `Авто ${b.form_car}`, b.form_wishes && 'Есть пожелания'].filter(Boolean) : [];
+    return h('div', { class: 'stay-row' },
+      h('button', { class: 'stay-open', onclick: () => b.property_id && b.property_id !== state.propertyId ? jumpToBooking(b) : bookingDrawer(b, load) },
+        h('span', { class: 'room-label' }, b.room_name),
+        h('span', { class: 'stay-info' },
+          h('strong', {}, guest),
+          scope.value === 'all' ? h('span', {}, b.property_name) : null,
+          h('span', {}, `${dateRange(b.check_in, b.check_out)} · ${count(b.guests_count, 'guest')}`),
+          notes.length ? h('span', { class: 'arrival-note' }, notes.join(' · ')) : null,
+          h('span', { class: 'stay-status' }, SOURCE[b.source],
+            b.status === 'pending' ? h('span', {}, 'Заявка') : null,
+            kind !== 'staying' && due > 0 && can('manager') ? h('span', {}, `Доплата ${fmtMoney(due)}`) : null))),
+      b.guest_phone ? h('a', { class: 'call-guest', href: 'tel:' + b.guest_phone, 'aria-label': `Позвонить · ${guest} · ${b.guest_phone}`, title: b.guest_phone }, icon('phone')) : null,
+      kind === 'out' && day === todayISO() ? cleaningControl(b) : null);
+  }
+
+  function agenda(d) {
+    const groups = [
+      ['in', 'Заезды', d.arrivals, 'Заездов нет'],
+      ['out', 'Выезды', d.departures, 'Выездов нет'],
+      ['staying', 'Проживают', d.staying, 'Проживающих нет'],
+    ];
+    const list = h('div', { class: 'stay-list' });
+    const tabs = h('div', { class: 'agenda-tabs', role: 'group', 'aria-label': 'Гости по типу проживания' });
+    function choose(kind) {
+      selected = kind;
+      const [, label, rows, empty] = groups.find(([key]) => key === selected);
+      for (const button of tabs.children) button.setAttribute('aria-pressed', String(button.value === selected));
+      list.setAttribute('aria-label', label);
+      list.replaceChildren(...(rows.length ? rows.map((b) => stayRow(b, kind)) : [h('div', { class: 'empty' }, empty)]));
+    }
+    for (const [kind, label, rows] of groups) {
+      tabs.append(h('button', { value: kind, onclick: () => choose(kind) }, label, h('b', {}, rows.length)));
+    }
+    choose(selected);
+    return h('section', { class: 'agenda', 'aria-label': 'Гости' }, tabs, list);
+  }
+
+  async function load(changed = false) {
+    const id = ++requestId;
+    if (changed) {
+      lastData = null;
+      print.disabled = true;
+      content.replaceChildren(skeleton(6));
+    }
     try {
       const d = await api('GET', '/api/today?' + qs({ date: day, property_id: scope.value === 'current' ? state.propertyId : undefined, summary: can('manager') && day === todayISO() ? 1 : undefined }));
+      if (id !== requestId) return;
       lastData = d;
-      content.innerHTML = '';
-      const dueToday = [...d.arrivals, ...d.departures].reduce((sum, b) => sum + Math.max(Number(b.total_price) - Number(b.paid_amount), 0), 0);
-      content.append(
-        h('p', { class: 'muted', style: { marginTop: '-6px' } }, `${fmtDate(day)}, ${WD[parseISO(day).getDay()].toLowerCase()}`),
-        d.summary ? homeSummary(d.summary) : '',
-        h('div', { class: 'kpis' },
-          kpiCard('Заезды', String(d.arrivals.length)), kpiCard('Выезды', String(d.departures.length)),
-          kpiCard('Проживают', String(d.staying.length)),
-          kpiCard('Свободно на ночь', `${d.free_tonight}`, `из ${d.rooms_total}`),
-          day === todayISO() ? kpiCard('Ждут уборки', String(d.departures.filter((b) => !(b.room_cleaned_on && b.room_cleaned_on.slice(0, 10) === day)).length)) : null,
-          can('manager') ? kpiCard('К доплате по заездам и выездам', fmtMoney(dueToday)) : null),
-        h('div', { class: 'grid-2' },
-          block('Заезды', d.arrivals, 'in', 'Заездов нет'),
-          block('Выезды', d.departures, 'out', 'Выездов нет'),
-          block('Проживают', d.staying, 'staying', 'Сейчас никто не проживает')));
-    } catch (ex) { content.innerHTML = ''; content.append(h('div', { class: 'card empty' }, ex.message)); }
-  };
-  load();
+      print.disabled = false;
+      const activeTab = content.querySelector('.agenda-tabs button:focus')?.value;
+      content.classList.toggle('day-changed', changed === true);
+      content.replaceChildren(dayOverview(d, day), agenda(d));
+      if (d.summary) content.append(homeSummary(d.summary));
+      if (activeTab) content.querySelector(`.agenda-tabs [value="${activeTab}"]`)?.focus({ preventScroll: true });
+    } catch (ex) {
+      if (id === requestId) content.replaceChildren(h('div', { class: 'card empty' }, ex.message));
+    }
+  }
+  selectDate(day);
   autoRefresh(load);
 }
 
-// Главное за минуту: что требует внимания и итог месяца на сегодня (вверху страницы «Сегодня» у владельца и администратора)
+function dayOverview(d, day) {
+  const due = [...d.arrivals, ...d.departures].reduce((sum, b) => sum + Math.max(Number(b.total_price) - Number(b.paid_amount), 0), 0);
+  const dirty = d.departures.filter((b) => b.room_cleaned_on?.slice(0, 10) !== day).length;
+  const metric = (symbol, title, value) => h('div', { class: 'day-metric' }, icon(symbol),
+    h('div', {}, h('span', {}, title), h('b', {}, value)));
+  const pct = d.rooms_total ? 100 * d.free_tonight / d.rooms_total : 0;
+  return h('section', { class: 'kpis daily-stats', 'aria-label': 'Сводка за день' },
+    h('div', { class: 'sea-view' },
+      h('div', {}, 'Свободно на ночь'),
+      h('div', { class: 'availability' }, h('strong', {}, d.free_tonight), h('span', {}, 'из ', d.rooms_total)),
+      h('div', { class: 'room-meter', 'aria-hidden': 'true' }, h('div', { style: { width: pct + '%' } }))),
+    h('div', { class: 'day-metrics' },
+      can('manager') ? metric('wallet', 'К доплате', fmtMoney(due)) : null,
+      day === todayISO() ? metric('sparkle', 'Ждут уборки', count(dirty, 'room')) : null));
+}
+
 // Подсказки: пустые даты и «окна» в одну ночь — с переходом к ценам
 function hintsCard(hn) {
   const rows = [];
@@ -93,16 +187,18 @@ function hintsCard(hn) {
 export function homeSummary(sm) {
   const a = sm.alerts, m = sm.month;
   const items = [
-    a.requests ? ['Заявки с сайта ждут ответа', `${a.requests}`, '#/bookings', 'warn'] : null,
+    a.requests ? ['Заявки с сайта', `${a.requests}`, '#/bookings', 'warn'] : null,
     a.conflicts ? ['Конфликты с площадок', `${a.conflicts}`, '#/channels', 'bad'] : null,
-    a.debt_count ? ['Гости должны', fmtMoney(a.debt_amount), '#/bookings', 'warn', `${a.debt_count} ${plural(a.debt_count, ['бронь', 'брони', 'броней'])}`] : null,
+    a.debt_count ? ['Долги гостей', fmtMoney(a.debt_amount), '#/bookings', 'warn', `${a.debt_count} ${plural(a.debt_count, ['бронь', 'брони', 'броней'])}`] : null,
     a.repairs ? ['Номера в ремонте', `${a.repairs}`, '#/cleaning', 'bad'] : null,
   ].filter(Boolean);
   const month = MONTHS_NOM[parseISO(m.from).getMonth()];
   const hints = sm.hints ? hintsCard(sm.hints) : null;
-  return h('div', {}, h('div', { class: 'home-summary' },
+  return h('div', { class: 'today-overview' }, h('div', { class: 'home-summary' },
     h('div', { class: 'card card-pad' }, h('h2', { style: { marginBottom: '10px' } }, 'Требует внимания'),
-      items.length ? h('div', { class: 'alert-list' }, items.map(([t, v, href, cls, sub]) => h('a', { href, class: `alert-item ${cls}` }, h('span', {}, t, sub ? h('small', {}, sub) : null), h('b', {}, v))))
+      items.length ? h('div', { class: 'alert-list' }, items.map(([t, v, href, cls, sub]) => h('a', { href, class: `alert-item ${cls}` },
+        icon(({ '#/cleaning': 'tools', '#/channels': 'channels' })[href] || (sub ? 'wallet' : 'inbox')),
+        h('span', {}, t, sub ? h('small', {}, sub) : null), h('b', {}, v), icon('right'))))
         : h('div', { class: 'muted' }, 'Всё спокойно: заявок, конфликтов, долгов и поломок нет.')),
     h('div', { class: 'card card-pad' }, h('h2', { style: { marginBottom: '10px' } }, `${month}: итог на сегодня`),
       h('div', { class: 'month-grid' },

@@ -101,11 +101,19 @@ def sitemap(request: Request):
 def manifest(request: Request):
     return Json({
         "name": "Флигель — управление бронированиями", "short_name": "Флигель", "lang": "ru",
-        "start_url": "/app/", "scope": "/", "display": "standalone", "background_color": "#1C2420",
+        "id": "/app/", "start_url": "/app/", "scope": "/", "display": "standalone",
+        "display_override": ["standalone", "minimal-ui"], "background_color": "#183C32",
         "theme_color": "#1C2420",
-        "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-                  {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
-                  {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+        "categories": ["business", "productivity"],
+        "shortcuts": [
+            {"name": "Сегодня", "short_name": "Сегодня", "url": "/app/#/today",
+             "icons": [{"src": "/static/icons/app-calendar-192.png", "sizes": "192x192", "type": "image/png"}]},
+            {"name": "Шахматка", "short_name": "Шахматка", "url": "/app/#/board",
+             "icons": [{"src": "/static/icons/app-calendar-192.png", "sizes": "192x192", "type": "image/png"}]},
+        ],
+        "icons": [{"src": "/static/icons/app-calendar-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                  {"src": "/static/icons/app-calendar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                  {"src": "/static/icons/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
     }, media_type="application/manifest+json")
 
 

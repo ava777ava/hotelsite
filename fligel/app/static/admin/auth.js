@@ -7,8 +7,14 @@ import { count } from './ui.js';
 function authShell(...children) {
   return h('main', { class: 'welcome auth' },
     h('div', { class: 'auth-art' },
-      h('a', { class: 'signature', href: '/', 'aria-label': 'Флигель, на главную' }, 'Флигель'),
-      h('fligel-house')),
+      h('a', { class: 'auth-wordmark', href: '/', 'aria-label': 'Флигель, на главную' }, 'Флигель'),
+      h('div', { class: 'auth-calendar', 'aria-hidden': 'true' },
+        h('div', { class: 'auth-calendar-top' }, h('span', {}, 'РАСПИСАНИЕ'), h('span', { class: 'auth-calendar-status' }, '')),
+        h('div', { class: 'auth-calendar-month' }, 'Май', h('span', {}, '2026')),
+        h('div', { class: 'auth-calendar-grid' },
+          ...['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24'].map((day, i) =>
+            h('span', { class: `auth-calendar-day${i === 9 ? ' booked' : i === 13 ? ' arrival' : ''}` }, day))),
+        h('div', { class: 'auth-calendar-foot' }, h('span', {}, 'Заезды'), h('b', {}, 'Сегодня · 2')))),
     h('div', { class: 'auth-form' }, h('div', { class: 'auth-inner' }, children)));
 }
 

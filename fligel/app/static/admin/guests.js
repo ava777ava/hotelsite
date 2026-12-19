@@ -1,6 +1,7 @@
 // Флигель — интерфейс администратора (раздел «гости»). ES-модуль без сборки.
 import { bookingDrawer } from './booking.js';
-import { api, closeDrawer, closeModal, copyText, fmtMoney, fmtShort, h, icon, openDrawer, openModal, pad, qs, requestCloseDrawer, store, toast } from './core.js';
+import { api, closeDrawer, closeModal, copyText, fmtDate, fmtMoney, fmtShort, h, icon, openDrawer, openModal, pad, qs, requestCloseDrawer, responsiveRows, store, toast } from './core.js';
+import { count } from './ui.js';
 
 // ---------- телефоны ----------
 export function formatPhone(raw) {
@@ -38,17 +39,41 @@ export function phoneActions(phone) {
 }
 
 // ---------- гости ----------
+function compactGuest(g) {
+  const name = g.name?.trim() || 'Без имени';
+  const initials = name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
+  const tags = [...g.tags];
+  if (!g.blacklisted && g.visits >= 2 && !tags.includes('постоянный')) tags.push('постоянный');
+  return h('td', { class: 'compact-entry' },
+    h('div', { class: 'person-top' },
+      h('span', { class: 'person-avatar', 'aria-hidden': 'true' }, g.name ? initials : icon('user')),
+      h('button', { class: 'stay-info' }, h('strong', {}, name), h('span', {}, g.phone)),
+      h('a', { class: 'call-guest', href: 'tel:' + g.phone, 'aria-label': `Позвонить · ${name}`, onclick: (e) => e.stopPropagation() }, icon('phone'))),
+    h('div', { class: 'person-numbers' },
+      h('span', {}, count(g.visits, 'visit'), ' · ', count(g.nights, 'night')), h('b', {}, fmtMoney(g.spent))),
+    h('div', { class: 'person-notes' },
+      h('span', { class: 'muted' }, g.next_stay ? 'Заезд ' + fmtDate(g.next_stay) : 'Последний заезд ' + fmtDate(g.last_stay)),
+      g.blacklisted ? h('span', { class: 'pill bad' }, 'Чёрный список') : null,
+      tags.map((tag) => h('span', { class: 'tag' }, tag))));
+}
+
 export async function viewGuests(main) {
-  const q = h('input', { class: 'input search-field', placeholder: 'Имя, телефон или тег', style: { width: '260px' }, value: store.get('guests_q', '') });
-  const sort = h('select', { class: 'input', style: { width: '210px' } }, [['last', 'Недавние'], ['visits', 'По числу визитов'], ['spent', 'По сумме'], ['name', 'По имени']].map(([k, l]) => h('option', { value: k, selected: k === store.get('guests_sort', 'last') }, l)));
+  main.classList.add('directory');
+  const row = responsiveRows(main);
+  const q = h('input', { class: 'input search-field', type: 'search', 'aria-label': 'Найти гостя', placeholder: 'Имя, телефон или тег', style: { width: '260px' }, value: store.get('guests_q', '') });
+  const sort = h('select', { class: 'input', 'aria-label': 'Сортировка гостей' }, [['last', 'Недавние'], ['visits', 'По визитам'], ['spent', 'По сумме'], ['name', 'По имени']].map(([k, l]) => h('option', { value: k, selected: k === store.get('guests_sort', 'last') }, l)));
   const card = h('div', { class: 'card' });
-  main.append(h('div', { class: 'page-head' }, h('h1', {}, 'Гости')), h('div', { class: 'board-tools', style: { marginBottom: '14px' } }, q, sort), card);
-  let timer; let page = 1;
+  main.append(h('div', { class: 'page-head' }, h('h1', {}, 'Гости'),
+    h('label', { class: 'directory-sort' }, sort, icon('down'))),
+  h('div', { class: 'board-tools' }, h('label', { class: 'list-search' }, icon('search'), q)), card);
+  let timer, requestId = 0, page = 1;
   const load = async (more) => {
+    const id = ++requestId;
     store.set('guests_q', q.value); store.set('guests_sort', sort.value);
     if (!more) page = 1;
     try {
       const r = await api('GET', '/api/guests/list?' + qs({ q: q.value.trim(), sort: sort.value, page }));
+      if (id !== requestId) return;
       if (!more) card.innerHTML = '';
       else card.querySelector('.more-row')?.remove();
       if (!r.items.length && !more) {
@@ -61,14 +86,15 @@ export async function viewGuests(main) {
         table = h('table', { class: 'list cards-mobile' }, h('thead', {}, h('tr', {}, ['Гость', 'Визитов', 'Ночей', 'Сумма', 'Последний визит', ''].map((t) => h('th', {}, t)))), h('tbody'));
         card.append(h('div', { class: 'table-wrap' }, table));
       }
-      table.querySelector('tbody').append(...r.items.map((g) => h('tr', { class: 'click', onclick: () => guestDrawer(g.phone, g.name, () => load()) },
-        h('td', { 'data-l': 'Гость' }, h('b', {}, g.name || 'Без имени'), g.blacklisted ? h('span', { class: 'pill bad', style: { marginLeft: '8px' } }, 'чёрный список') : null,
-          h('div', { class: 'muted small' }, g.phone), g.tags.length ? h('div', { class: 'tags' }, g.tags.map((t) => h('span', { class: 'tag' }, t))) : null),
-        h('td', { class: 'num', 'data-l': 'Визитов' }, g.visits), h('td', { class: 'num', 'data-l': 'Ночей' }, g.nights), h('td', { class: 'num', 'data-l': 'Сумма' }, fmtMoney(g.spent)),
-        h('td', { 'data-l': 'Последний визит' }, fmtShort(g.last_stay), g.next_stay ? h('div', { class: 'muted small' }, `ближайший: ${fmtShort(g.next_stay)}`) : null),
-        h('td', {}, g.visits >= 2 ? h('span', { class: 'pill ok' }, 'постоянный') : null))));
-      if (r.more) card.append(h('div', { class: 'more-row', style: { padding: '12px', textAlign: 'center' } }, h('button', { class: 'btn', onclick: () => { page += 1; load(true); } }, 'Показать ещё')));
-    } catch (ex) { card.innerHTML = ''; card.append(h('div', { class: 'empty' }, ex.message)); }
+      table.querySelector('tbody').append(...r.items.map((g) => row(
+        () => guestDrawer(g.phone, g.name, () => load()), (mobile) => mobile ? [compactGuest(g)] : [
+          h('td', { 'data-l': 'Гость' }, h('b', {}, g.name || 'Без имени'), g.blacklisted ? h('span', { class: 'pill bad', style: { marginLeft: '8px' } }, 'чёрный список') : null,
+            h('div', { class: 'muted small' }, g.phone), g.tags.length ? h('div', { class: 'tags' }, g.tags.map((t) => h('span', { class: 'tag' }, t))) : null),
+          h('td', { class: 'num', 'data-l': 'Визитов' }, g.visits), h('td', { class: 'num', 'data-l': 'Ночей' }, g.nights), h('td', { class: 'num', 'data-l': 'Сумма' }, fmtMoney(g.spent)),
+          h('td', { 'data-l': 'Последний визит' }, fmtShort(g.last_stay), g.next_stay ? h('div', { class: 'muted small' }, `ближайший: ${fmtShort(g.next_stay)}`) : null),
+          h('td', {}, g.visits >= 2 ? h('span', { class: 'pill ok' }, 'постоянный') : null)])));
+      if (r.more) card.append(h('div', { class: 'more-row', style: { padding: '12px', textAlign: 'center' } }, h('button', { class: 'btn', onclick: (e) => { e.currentTarget.disabled = true; page += 1; load(true); } }, 'Показать ещё')));
+    } catch (ex) { if (id === requestId) card.replaceChildren(h('div', { class: 'empty' }, ex.message)); }
   };
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load(), 250); });
   sort.addEventListener('change', () => load());

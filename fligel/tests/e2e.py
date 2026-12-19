@@ -42,7 +42,9 @@ def scenario(browser, label, vp, problems):
     page.get_by_role("button", name="Брони", exact=True).click()
     page.wait_for_selector("#week:visible")
     page.get_by_role("link", name="Войти", exact=True).click()
-    page.get_by_role("button", name="Покрутить флюгер").click()
+    page.wait_for_selector(".auth-calendar:visible")
+    if page.locator("fligel-house").count():
+        problems.append(f"[{label}] старый флюгер всё ещё показан на экране входа")
     page.get_by_role("button", name="Показать пароль").click()
     page.wait_for_selector('input[name=password][type=text]')
     page.get_by_role("button", name="Скрыть пароль").click()
@@ -72,8 +74,35 @@ def scenario(browser, label, vp, problems):
         if mobile_links[:4] != ["Сегодня", "Шахматка", "Брони", "Гости"]:
             problems.append(f"[{label}] основные разделы не помещаются в мобильную навигацию: {mobile_links}")
         page.goto(f"{BASE}/app/#/today")
+        page.wait_for_selector(".today-date-field > span")
+        date_before = page.locator(".today-date-field > span").inner_text()
+        page.get_by_role("button", name="Следующий день").click()
+        if page.locator(".today-date-field > span").inner_text() == date_before:
+            problems.append(f"[{label}] переключатель даты не обновил выбранный день")
+        test_year = int(page.locator(".today-date-field input[type=date]").input_value()[:4]) + 1
+        page.locator(".today-date-field input[type=date]").fill(f"{test_year}-12-22")
+        if not page.locator(".today-date-field > span").inner_text().startswith("22 декабря"):
+            problems.append(f"[{label}] поле выбора даты не обновило русскую подпись")
+        page.get_by_role("button", name="Сегодня", exact=True).click()
+        font = page.locator("body").evaluate("el => getComputedStyle(el).fontFamily")
+        if not font.startswith("Onest"):
+            problems.append(f"[{label}] основной шрифт не Onest: {font}")
+        overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+        if overflow:
+            problems.append(f"[{label}] мобильная страница прокручивается по горизонтали")
+        page.wait_for_selector(".today-overview")
+        blocks = page.locator(".today-content > *").evaluate_all("els => els.map(el => el.className.split(' ')[0])")
+        if blocks[:3] != ["kpis", "agenda", "today-overview"]:
+            problems.append(f"[{label}] список гостей должен быть сразу под показателями дня")
+        if page.locator(".week-day").count() != 7 or page.locator(".week-day[aria-current=date][aria-pressed=true]").count() != 1:
+            problems.append(f"[{label}] неверно отмечен текущий день недели")
+        page.locator(".agenda-tabs [value=out]").click()
+        page.wait_for_selector(".stay-list[aria-label='Выезды']")
         page.locator("button.mobile-new-book").click()
         page.wait_for_selector(".drawer")
+        page.wait_for_selector(".free-box .chip.on", timeout=5000)
+        if page.locator(".drawer .room-pick select option:checked").inner_text().split(" · ")[0] != page.locator(".free-box .chip.on").inner_text():
+            problems.append(f"[{label}] в форме не выбран свободный номер")
         if not page.locator(".drawer").get_by_text("Новая бронь").count():
             problems.append(f"[{label}] быстрая кнопка не открыла создание брони")
         page.keyboard.press("Escape")
@@ -148,6 +177,16 @@ def scenario(browser, label, vp, problems):
     step("администратор подтверждает заявку")
     page.goto(f"{BASE}/app/#/bookings")
     page.wait_for_selector("text=Приезжий", timeout=10000)
+    if mobile:
+        page.locator(".show-filters").click()
+        page.wait_for_selector(".extra-filters:visible")
+        page.locator(".show-filters").click()
+        page.locator("button[aria-label='Заявки с сайта']").click()
+        page.wait_for_selector(".booking-entry:has-text('Приезжий')")
+        page.set_viewport_size({"width": 900, "height": 390})
+        page.wait_for_selector("td[data-l='Гость']:has-text('Приезжий')")
+        page.set_viewport_size(vp)
+        page.wait_for_selector(".booking-entry:has-text('Приезжий')")
     page.get_by_role("button", name="Подтвердить").first.click()
     page.wait_for_timeout(1200)
     from datetime import date, timedelta

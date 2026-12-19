@@ -41,7 +41,7 @@
   --row: 40px;
   --side: 132px;
   --radius: 10px;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: Onest, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color-scheme: light;
 }
 
@@ -97,6 +97,15 @@ h3 { font-size: 14px; font-weight: 650; }
 .main { min-width: 0; padding: 22px 28px 60px; }
 .page-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 .page-head h1 { margin-right: auto; font-size: 24px; }
+.today-date-field {
+  position: relative; display: inline-flex; flex: none; align-items: center; justify-content: space-between; gap: 8px;
+  width: 160px; height: 36px; padding: 0 11px; overflow: hidden;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+}
+.today-date-field > span { overflow: hidden; font-size: 13px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+.today-date-field > svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
+.today-date-field > input[type=date] { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.today-date-field:focus-within { outline: 2px solid var(--pine); outline-offset: 2px; }
 
 /* ---------- элементы ---------- */
 .btn {
@@ -389,6 +398,15 @@ table.list tbody tr { transition: background .1s; }
 }
 .more-grid svg { width: 20px; height: 20px; color: var(--pine); flex: none; }
 .more-grid .active { background: var(--pine-soft); border-color: var(--pine); }
+.install-app-offer {
+  display: flex; width: 100%; align-items: center; gap: 13px; margin-top: 16px; padding: 14px;
+  text-align: left; color: var(--text); background: var(--pine-soft); border: 1px solid #c8d8ce;
+  border-radius: 13px; cursor: pointer;
+}
+.install-app-offer > svg { flex: none; width: 22px; height: 22px; color: var(--pine); }
+.install-app-offer span { display: grid; gap: 2px; }
+.install-app-offer b { font-size: 14px; font-weight: 650; }
+.install-app-offer small { color: var(--muted); font-size: 12px; }
 @keyframes pop { from { transform: translateY(10px) scale(.98); opacity: 0; } }
 @keyframes sheet { from { transform: translateY(40px); opacity: 0; } }
 
@@ -782,6 +800,25 @@ tr.total td { border-top: 2px solid var(--border); }
   a.small, button.link, a.tel { display: inline-block; padding: 9px 4px; margin: -9px -4px; }
   .chip { min-height: 36px; }
 }
+
+/* Компактные уведомления и показатели */
+@media (max-width: 640px) {
+  .top-banner {
+    flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 12px;
+    font-size: 12px; line-height: 1.4;
+  }
+  .top-banner span {
+    flex: 1 1 auto; min-width: 0; display: -webkit-box; overflow: hidden;
+    -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  }
+  .top-banner .btn { flex: none; }
+  .main { padding: 12px 14px 88px; }
+  .month-grid b { font-size: 16px; line-height: 1.25; }
+  .kpis { gap: 8px; margin-bottom: 12px; }
+  .kpi { padding: 10px 11px; border-radius: 10px; }
+  .kpi .l { font-size: 11.5px; line-height: 1.35; }
+  .kpi .v { font-size: 20px; }
+}
 @media (max-width: 640px) {
   /* поле поиска — на всю ширину отдельной строкой, а не обрезанное рядом с фильтрами */
   .board-tools .input.search-field:not([type=checkbox]) { flex: 1 1 100%; }
@@ -1055,58 +1092,4 @@ tr.total td { border-top: 2px solid var(--border); }
   .stayDates > .btn, .stayPeriod summary { height: 38px; }
   .staySearch .input { width: 100%; height: 44px; }
   .stayForm .input, .stayRange .input { font-size: 16px; height: 44px; }
-}
-
-/* Мобильная навигация и главные действия */
-.mobile-wordmark { color: #fff; font-size: 17px; line-height: 1; letter-spacing: -.035em; font-weight: 680; text-decoration: none; white-space: nowrap; }
-.mobile-top .prop-switch { margin-left: auto; }
-.mobile-new-book { display: none; }
-@media (max-width: 860px) {
-  .mobile-top { gap: 9px; }
-  .mobile-wordmark { margin-right: 2px; }
-  .mobile-top .prop-switch { max-width: min(42vw, 205px); }
-  .mobile-top .brand-name { flex: 1; }
-  .mobile-nav { padding: 5px 8px max(5px, env(safe-area-inset-bottom)); min-height: calc(60px + env(safe-area-inset-bottom)); }
-  .mobile-nav a, .mobile-nav button.more-btn { gap: 3px; min-width: 0; min-height: 50px; justify-content: center; font-size: 10px; }
-  .mobile-nav a.active, .mobile-nav button.more-btn.active { background: var(--pine-soft); border-radius: 12px; }
-  .mobile-nav a.active svg, .mobile-nav button.more-btn.active svg { stroke-width: 2.2; }
-  .mobile-new-book { display: inline-flex; }
-  .today-head { align-items: center; }
-  .today-head h1 { margin-right: auto; }
-  .today-head .print-day { display: none; }
-  .today-head .mobile-new-book { padding-inline: 11px; white-space: nowrap; }
-  .today-head > .btn.icon { flex: none; }
-  .today-head input[type=date] { flex: 1 1 110px; width: auto !important; min-width: 112px; }
-  .type-filter { padding-block: 6px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
-  .type-filter::-webkit-scrollbar { display:none; }
-  .board-scroll { max-height: calc(100dvh - 265px); }
-  .board-card .legend { position: sticky; left: 0; }
-  .b-head .b-side { width: 104px; }
-  .b-side { width: 104px; }
-  .b-room .b-side .rt { display: none; }
-  .b-day { min-height: 52px; }
-  .b-cell { height: 50px; }
-  .b-room .b-side { height: 50px; }
-  .board-tools .zoom-seg { flex: 1 1 100%; order: 5; }
-  .board-tools .zoom-seg button { flex: 1; }
-}
-@media (max-width: 390px) {
-  .mobile-top .prop-switch { max-width: 132px; }
-  .mobile-top .bell-btn { width: 38px; min-width: 38px; }
-  .mobile-top .bell-btn + .btn { width: 38px; min-width: 38px; }
-  .today-head { gap: 5px; }
-  .today-head h1 { width: auto; font-size: 19px; }
-  .today-head .mobile-new-book { height: 40px; font-size: 12px; padding-inline: 8px; }
-  .today-head .mobile-new-book svg { display: none; }
-}
-@media (max-width: 500px) {
-  .today-head { display: grid; grid-template-columns: 38px minmax(92px,1fr) 38px auto; gap: 6px; }
-  .today-head h1 { grid-area: 1 / 1 / 2 / 3; margin: 0; }
-  .today-head .mobile-new-book { grid-area: 1 / 3 / 2 / 5; justify-self: end; }
-  .today-head > .btn.icon:first-of-type { grid-area: 2 / 1; }
-  .today-head input[type=date] { grid-area: 2 / 2; width: 100% !important; min-width: 0; }
-  .today-head > .btn.icon:nth-of-type(2) { grid-area: 2 / 3; }
-  .today-head > .seg { grid-area: 3 / 1 / 4 / 3; }
-  .today-head > .seg button { flex: 1; min-width: 0; padding-inline: 8px; }
-  .today-head > .btn:not(.btn.icon, .mobile-new-book, .print-day) { grid-area: 3 / 3 / 4 / 5; }
 }

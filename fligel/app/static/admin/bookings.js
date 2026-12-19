@@ -1,36 +1,69 @@
 // Флигель — интерфейс администратора (раздел «список броней»). ES-модуль без сборки.
-import { refreshBadges, scopeSeg } from './app.js';
+import { jumpToBooking, refreshBadges, scopeSeg } from './app.js';
 import { bookingDrawer } from './booking.js';
-import { SOURCE, STATUS, addDays, api, can, closeModal, downloadCsv, fmtMoney, fmtShort, h, icon, openModal, qs, state, store, toast, toastUndo, todayISO } from './core.js';
-import { count, humanDay, skeleton } from './ui.js';
+import { SOURCE, STATUS, addDays, api, can, closeModal, downloadCsv, fmtDate, fmtMoney, fmtShort, h, icon, openModal, qs, responsiveRows, state, store, toast, toastUndo, todayISO } from './core.js';
+import { count, dateRange, humanDay, skeleton } from './ui.js';
+
+function compactBooking(b, multi) {
+  const closed = b.status === 'blocked';
+  const due = Number(b.total_price) - Number(b.paid_amount);
+  const payment = b.status === 'cancelled' ? `Оплачено ${fmtMoney(b.paid_amount)}`
+    : due > 0 ? `Доплата ${fmtMoney(due)}` : due < 0 ? `Переплата ${fmtMoney(-due)}` : 'Оплачено';
+  return h('td', { class: 'compact-entry' },
+    h('button', { class: 'booking-entry' },
+      h('span', { class: 'room-label' }, b.room_name),
+      h('span', { class: 'stay-info' },
+        h('strong', {}, closed ? 'Даты закрыты' : b.guest_name || 'Гость без имени'),
+        multi ? h('span', {}, b.property_name) : null,
+        h('span', {}, dateRange(b.check_in, b.check_out), !closed ? ' · ' + SOURCE[b.source] : ''),
+        b.guest_phone ? h('span', {}, b.guest_phone) : null), icon('right')),
+    !closed ? h('div', { class: 'balance-line' },
+      h('span', { class: 'pill ' + ({ confirmed: 'ok', pending: 'warn', cancelled: 'bad' }[b.status]) }, STATUS[b.status]),
+      h('div', {}, h('b', {}, fmtMoney(b.total_price)), h('span', { class: due && b.status !== 'cancelled' ? 'outstanding' : '' }, payment))) : null);
+}
 
 // ---------- список броней ----------
 export async function viewBookings(main) {
+  main.classList.add('reservations');
+  const row = responsiveRows(main);
   const scope = { value: 'current' };
+  const start = addDays(todayISO(), -7), end = addDays(todayISO(), 60);
   const f = {
-    q: h('input', { class: 'input search-field', placeholder: 'Имя, телефон или email', style: { width: '240px' } }),
-    from: h('input', { class: 'input', type: 'date', value: addDays(todayISO(), -7), style: { width: '150px' } }),
-    to: h('input', { class: 'input', type: 'date', value: addDays(todayISO(), 60), style: { width: '150px' } }),
-    status: h('select', { class: 'input', style: { width: '170px' } }, h('option', { value: '' }, 'Все активные'),
+    q: h('input', { class: 'input search-field', type: 'search', 'aria-label': 'Найти бронь', placeholder: 'Имя, телефон или email', style: { width: '240px' } }),
+    from: h('input', { class: 'input', type: 'date', 'aria-label': 'Начало периода', value: start, style: { width: '150px' } }),
+    to: h('input', { class: 'input', type: 'date', 'aria-label': 'Конец периода', value: end, style: { width: '150px' } }),
+    status: h('select', { class: 'input', 'aria-label': 'Статус брони', style: { width: '170px' } }, h('option', { value: '' }, 'Все активные'),
       Object.entries(STATUS).map(([k, l]) => h('option', { value: k, selected: k === store.get('bk_status', '') }, l))),
   };
   let chip = store.get('bk_chip', 'all');
   const chips = h('div', { class: 'type-filter' });
   const drawChips = () => {
     chips.innerHTML = '';
-    [['all', 'Все'], ['requests', 'Заявки с сайта'], ['debt', 'Должны оплатить'], ['arrive', 'Заезжают сегодня']].forEach(([k, l]) => chips.append(h('button', { type: 'button', class: 'chip' + (chip === k ? ' on' : ''),
-      onclick: () => { chip = k; store.set('bk_chip', k); drawChips(); shown = PAGE; draw(); } }, l)));
+    [['all', 'Все', 'Все'], ['requests', 'Заявки с сайта', 'Заявки'], ['debt', 'Должны оплатить', 'Долги'], ['arrive', 'Заезжают сегодня', 'Заезды сегодня']].forEach(([k, l, short]) => chips.append(h('button', { type: 'button', class: 'chip' + (chip === k ? ' on' : ''), 'aria-pressed': String(k === chip), 'aria-label': l,
+      onclick: () => { chip = k; store.set('bk_chip', k); drawChips(); shown = PAGE; draw(); } }, h('span', { class: 'full-label' }, l), h('span', { class: 'short-label' }, short))));
   };
   const table = h('div', { class: 'card' });
-  let timer;
+  let timer, requestId = 0;
   Object.values(f).forEach((el) => el.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); }));
-  main.append(h('div', { class: 'page-head' }, h('h1', {}, 'Брони'),
+  const title = h('h1', {}, 'Брони');
+  const filterDate = (input) => {
+    const caption = h('span');
+    const sync = () => { caption.textContent = input.value ? fmtDate(input.value) + ' ' + input.value.slice(0, 4) : 'Выбрать дату'; };
+    input.addEventListener('input', sync);
+    sync();
+    return h('label', { class: 'today-date-field' }, caption, icon('calendar'), input);
+  };
+  const fileButtons = h('div', { class: 'file-buttons' },
     h('button', { class: 'btn', onclick: () => downloadCsv('/api/bookings/export.csv?' + qs({
       q: f.q.value, from: f.from.value, to: f.to.value, status: f.status.value,
       property_id: scope.value === 'current' ? state.propertyId : undefined }), `bookings_${f.from.value}_${f.to.value}.csv`) }, icon('download'), 'CSV'),
-    h('button', { class: 'btn', onclick: () => importDialog(load) }, icon('upload'), 'Импорт'),
+    h('button', { class: 'btn', onclick: () => importDialog(load) }, icon('upload'), 'Импорт'));
+  const filterButton = h('button', { class: 'btn icon show-filters', 'aria-label': 'Фильтры и файлы', 'aria-controls': 'extra-filters', 'aria-expanded': 'false',
+    onclick: () => filterButton.setAttribute('aria-expanded', String(main.classList.toggle('filters-open'))) }, icon('filter'));
+  main.append(h('div', { class: 'page-head' }, title, fileButtons,
     h('button', { class: 'btn primary', onclick: () => bookingDrawer({}, load) }, icon('plus'), 'Бронь')),
-  h('div', { class: 'board-tools', style: { marginBottom: '10px' } }, f.q, f.from, '—', f.to, f.status, scopeSeg(scope, () => load())), chips, table);
+  h('div', { class: 'board-tools' }, h('label', { class: 'list-search' }, icon('search'), f.q), filterButton,
+    h('div', { class: 'extra-filters', id: 'extra-filters' }, filterDate(f.from), h('span', {}, '—'), filterDate(f.to), f.status, scopeSeg(scope, () => load()))), chips, table);
   const PAGE = 50;
   let shown = PAGE;
   let all = [];
@@ -50,19 +83,23 @@ export async function viewBookings(main) {
     const part = rows.slice(0, shown);
     const multi = scope.value === 'all';
     table.append(...[
-      h('div', { class: 'card-head' }, h('h2', {}, 'Найдено броней'), h('span', { class: 'pill none num' }, rows.length)),
+      h('div', { class: 'card-head' }, h('h2', {}, 'Найдено броней'), h('span', { class: 'pill none num' }, rows.length),
+        h('span', { class: 'short-label current-period' }, f.from.value && f.to.value ? dateRange(f.from.value, f.to.value) : '')),
       h('div', { class: 'table-wrap' }, h('table', { class: 'list cards-mobile' },
         h('thead', {}, h('tr', {}, [multi ? 'Объект' : null, 'Заезд', 'Выезд', 'Номер', 'Гость', 'Источник', 'Статус', 'Сумма', 'Оплачено', ''].filter((t) => t !== null).map((t) => h('th', {}, t)))),
-        h('tbody', {}, part.map((b) => h('tr', { class: 'click', onclick: () => bookingDrawer(b, load) },
-          multi ? h('td', { class: 'muted small', 'data-l': 'Объект' }, b.property_name) : null,
-          h('td', { class: 'num', 'data-l': 'Заезд' }, fmtShort(b.check_in), h('div', { class: 'muted small' }, humanDay(b.check_in))), h('td', { class: 'num', 'data-l': 'Выезд' }, fmtShort(b.check_out)),
-          h('td', { class: 'num', 'data-l': 'Номер' }, b.room_name),
-          h('td', { 'data-l': 'Гость' }, b.status === 'blocked' ? h('span', { class: 'muted' }, 'Закрыто') : (b.guest_name || h('span', { class: 'muted' }, '—')),
-            b.guest_phone ? h('div', { class: 'muted small nowrap' }, b.guest_phone) : null),
-          h('td', { 'data-l': 'Источник' }, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px' } }, h('i', { class: 'dot', style: { background: `var(--src-${b.source})` } }), SOURCE[b.source])),
-          h('td', { 'data-l': 'Статус' }, h('span', { class: 'pill ' + ({ confirmed: 'ok', pending: 'warn', blocked: 'none', cancelled: 'bad' }[b.status]) }, STATUS[b.status])),
-          h('td', { class: 'num', 'data-l': b.status === 'blocked' ? null : 'Сумма' }, b.status === 'blocked' ? '' : fmtMoney(b.total_price)),
-          h('td', { class: 'num', 'data-l': b.status === 'blocked' ? null : 'Оплачено' }, b.status === 'blocked' ? '' : fmtMoney(b.paid_amount)),
+        h('tbody', {}, part.map((b) => row(
+          () => b.property_id && b.property_id !== state.propertyId ? jumpToBooking(b) : bookingDrawer(b, load),
+          (mobile) => [mobile ? compactBooking(b, multi) : [
+            multi ? h('td', { class: 'muted small', 'data-l': 'Объект' }, b.property_name) : null,
+            h('td', { class: 'num', 'data-l': 'Заезд' }, fmtShort(b.check_in), h('div', { class: 'muted small' }, humanDay(b.check_in))), h('td', { class: 'num', 'data-l': 'Выезд' }, fmtShort(b.check_out)),
+            h('td', { class: 'num', 'data-l': 'Номер' }, b.room_name),
+            h('td', { 'data-l': 'Гость' }, b.status === 'blocked' ? h('span', { class: 'muted' }, 'Закрыто') : (b.guest_name || h('span', { class: 'muted' }, '—')),
+              b.guest_phone ? h('div', { class: 'muted small nowrap' }, b.guest_phone) : null),
+            h('td', { 'data-l': 'Источник' }, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px' } }, h('i', { class: 'dot', style: { background: `var(--src-${b.source})` } }), SOURCE[b.source])),
+            h('td', { 'data-l': 'Статус' }, h('span', { class: 'pill ' + ({ confirmed: 'ok', pending: 'warn', blocked: 'none', cancelled: 'bad' }[b.status]) }, STATUS[b.status])),
+            h('td', { class: 'num', 'data-l': b.status === 'blocked' ? null : 'Сумма' }, b.status === 'blocked' ? '' : fmtMoney(b.total_price)),
+            h('td', { class: 'num', 'data-l': b.status === 'blocked' ? null : 'Оплачено' }, b.status === 'blocked' ? '' : fmtMoney(b.paid_amount)),
+          ],
           h('td', { class: 'wide row-actions' }, b.status === 'pending' && !b.feed_id ? [
             h('button', { class: 'btn small primary', onclick: async (e) => {
               e.stopPropagation();
@@ -77,22 +114,26 @@ export async function viewBookings(main) {
                 await api('DELETE', `/api/bookings/${b.id}`); load(); refreshBadges();
                 toastUndo(`Заявка${b.guest_name ? ` от «${b.guest_name}»` : ''} отклонена, номер освободился`, () => api('PATCH', `/api/bookings/${b.id}`, { status: 'pending' }), () => { load(); refreshBadges(); });
               } catch (ex) { toast(ex.message, true); }
-            } }, 'Отклонить')] : null)))))),
+            } }, 'Отклонить')] : null)]))))),
       rows.length > shown ? h('div', { class: 'more-count' }, h('button', { class: 'btn', onclick: () => { shown += PAGE; draw(); } },
         `Показать ещё (${Math.min(PAGE, rows.length - shown)} из ${rows.length - shown} оставшихся)`)) : null,
     ].filter(Boolean));
   };
   async function load() {
+    const id = ++requestId;
+    filterButton.classList.toggle('filtered', !!f.status.value || scope.value === 'all' || f.from.value !== start || f.to.value !== end);
     store.set('bk_status', f.status.value);
     if (!all.length) { table.innerHTML = ''; table.append(skeleton(6)); }
     try {
-      all = await api('GET', '/api/bookings?' + qs({
+      const result = await api('GET', '/api/bookings?' + qs({
         q: f.q.value, from: f.from.value, to: f.to.value, status: f.status.value,
         property_id: scope.value === 'current' ? state.propertyId : undefined,
       }));
+      if (id !== requestId) return;
+      all = result;
       shown = PAGE;
       draw();
-    } catch (ex) { table.innerHTML = ''; table.append(h('div', { class: 'empty' }, ex.message)); }
+    } catch (ex) { if (id === requestId) table.replaceChildren(h('div', { class: 'empty' }, ex.message)); }
   }
   drawChips();
   load();

@@ -9,7 +9,7 @@ import { viewBilling } from './billing.js';
 import { viewBookings } from './bookings.js';
 import { viewChannels } from './channels.js';
 import { viewCleaning } from './cleaning.js';
-import { $app, G, ROLE, SOURCE, addDays, api, applyTheme, can, closeDrawer, closeModal, fmtShort, h, icon, openDrawer, openModal, qs, setOffline, state, store, todayISO } from './core.js';
+import { $app, G, ROLE, SOURCE, addDays, api, applyTheme, can, closeDrawer, closeModal, fmtShort, h, icon, openDrawer, openModal, qs, setOffline, state, store, todayISO, toast } from './core.js';
 import { viewExpenses } from './finance.js';
 import { viewGuests } from './guests.js';
 import { viewResidents } from './residents.js';
@@ -53,6 +53,14 @@ export const ROUTES = {
   ownerreport: { title: 'Отчёт собственнику', icon: 'stats', view: viewOwnerReport, roles: ['landlord', 'manager', 'owner'], group: 'work', module: 'owners' },
   help: { title: 'Справка', icon: 'help', view: viewHelp, landlord: true, group: 'more' },
 };
+
+// Установка из Chrome Android. Сохраняем системный запрос и показываем его в разделе «Ещё».
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event;
+});
+window.addEventListener('appinstalled', () => { installPrompt = null; });
 // Собственник видит только шахматку (чтение), свой отчёт, справку и профиль; остальные — по ролям
 // Необязательные разделы (d.module) видны, только если модуль включён в «Настройки → Модули»; собственник свой отчёт видит всегда
 export const moduleOn = (d) => !d.module || state.me.role === 'landlord' || (state.me.modules || []).includes(d.module);
@@ -202,17 +210,39 @@ export function guestSearchDrawer() {
   setTimeout(() => input.focus(), 60);
 }
 
+function mobileProperty(prop, route) {
+  const many = state.me.properties.length > 1;
+  const withAll = many && route === 'today';
+  const title = h('span', {}, withAll && store.get('scope') === 'all' ? 'Все объекты' : prop.name);
+  const select = many ? propertySwitcher('property-select', withAll) : null;
+  if (select && withAll) {
+    select.prepend(h('option', { value: 'all' }, 'Все объекты'));
+    if (store.get('scope') === 'all') select.value = 'all';
+  }
+  return h('div', { class: 'property-name' }, icon('hotel'), title, many ? icon('down') : null, select);
+}
+
+function mobileAccount() {
+  openModal(state.me.name, h('div', { class: 'mobile-account' },
+    h('span', { class: 'muted' }, ROLE[state.me.role]),
+    h('a', { href: '#/profile', onclick: () => closeModal() }, icon('user'), 'Профиль и тема', icon('right')),
+    h('button', { onclick: logout }, icon('checkOut'), 'Выйти из аккаунта')),
+  [h('button', { class: 'btn', onclick: () => closeModal() }, 'Закрыть')]);
+}
+
+const demoText = 'Данные вымышлены и сбрасываются каждую ночь. В демо нельзя сменить пароль, удалить аккаунт или подключить площадки.';
+
 export function layout(route, main) {
   const visible = Object.entries(ROUTES).filter(([, d]) => routeVisible(d));
   if (state.me.role === 'landlord') visible.sort((a, b2) => LANDLORD_ORDER.indexOf(a[0]) - LANDLORD_ORDER.indexOf(b2[0]));
   const BADGE = { bookings: 'requests', channels: 'channelIssues', tasks: 'tasks' };
-  const link = ([key, d]) => h('a', { href: `#/${key}`, class: key === route ? 'active' : '' }, icon(d.icon), h('span', {}, d.title),
+  const link = ([key, d]) => h('a', { href: `#/${key}`, 'aria-current': key === route ? 'page' : null, class: key === route ? 'active' : '' }, icon(d.icon), h('span', {}, d.title),
     BADGE[key] ? h('span', { class: 'badge', 'data-badge': BADGE[key], style: { display: state[BADGE[key]] ? '' : 'none' } }, state[BADGE[key]] || 0) : null);
   const prop = state.me.properties.find((p) => p.id === state.propertyId);
   const bellBtn = (cls, color) => (can('manager') ? h('button', { class: `btn icon ghost bell-btn ${cls}`, title: 'Уведомления', 'aria-label': 'Уведомления', style: { color }, onclick: bellDrawer },
     icon('bell'), h('span', { class: 'bell-dot', 'data-bell': '1', style: { display: state.bell ? '' : 'none' } }, state.bell || '')) : null);
   const sideSearchBtn = can('manager') ? h('button', { class: 'btn icon ghost', title: 'Поиск гостя', 'aria-label': 'Поиск гостя', style: { color: '#C3CCC0' }, onclick: guestSearchDrawer }, icon('search')) : null;
-  const mobileSearchBtn = can('manager') ? h('button', { class: 'btn icon ghost', title: 'Поиск гостя', 'aria-label': 'Поиск гостя', style: { color: '#fff' }, onclick: guestSearchDrawer }, icon('search')) : null;
+  const mobileSearchBtn = can('manager') ? h('button', { class: 'btn icon ghost', title: 'Поиск гостя', 'aria-label': 'Поиск гостя', onclick: guestSearchDrawer }, icon('search')) : null;
   // На телефоне в нижней панели помещается 5 пунктов: четыре главных и «Ещё» со всеми остальными разделами.
   // горничной задачи важнее броней: они идут сразу после уборки
   const order = state.me.role === 'landlord' ? LANDLORD_ORDER : (state.me.role === 'housekeeper' ? MOBILE_ORDER.filter((k) => k !== 'tasks').flatMap((k) => (k === 'cleaning' ? [k, 'tasks'] : [k])) : MOBILE_ORDER);
@@ -236,10 +266,11 @@ export function layout(route, main) {
       h('div', { class: 'side-foot' }, h('b', {}, state.me.name), ROLE[state.me.role],
         h('br'), h('button', { onclick: logout }, 'Выйти'), ' · ', h('button', { class: 'desk-only', title: 'Горячие клавиши', onclick: hotkeysDialog }, '⌨'), ' · ', h('button', { title: 'Светлая / тёмная тема', onclick: () => { const dark = getComputedStyle(document.documentElement).colorScheme === 'dark'; store.set('theme', dark ? 'light' : 'dark'); applyTheme(); } }, 'Тема'))),
     h('div', {},
-      h('div', { class: 'mobile-top' }, h('a', { class: 'mobile-wordmark', href: '#/today', 'aria-label': 'Флигель, сегодня' }, 'Флигель'),
-        propertySwitcher('prop-switch') || h('div', { class: 'brand-name' }, prop ? prop.name : ''),
-        bellBtn('', '#fff'), mobileSearchBtn,
-        h('button', { class: 'btn small ghost', style: { color: '#fff' }, onclick: logout }, 'Выйти')),
+      h('div', { class: 'mobile-top' }, mobileProperty(prop, route),
+        state.me.is_demo ? h('button', { class: 'demo-info', onclick: () => openModal('Демо-версия', h('p', {}, demoText),
+          [h('button', { class: 'btn primary', onclick: () => closeModal() }, 'Понятно')]) }, 'Демо') : null,
+        mobileSearchBtn, bellBtn('', 'var(--ink)'),
+        h('button', { class: 'account-toggle', 'aria-label': 'Меню аккаунта', onclick: mobileAccount }, h('span', {}, state.me.name.trim().charAt(0).toUpperCase() || icon('user')))),
       topBanner(), main),
     h('nav', { class: 'mobile-nav', 'aria-label': 'Разделы' }, mainItems.map(link), moreBtn));
 }
@@ -247,7 +278,7 @@ export function layout(route, main) {
 // Полоса сверху: демо-версия или напоминание о тарифе (мягкое — работу не блокирует; «скрыть» действует до завтра)
 function topBanner() {
   const m = state.me;
-  const n = m.is_demo ? { level: 'info', text: 'Это демо-версия с вымышленными данными: можно нажимать всё подряд. Данные сбрасываются каждую ночь; пароль, удаление аккаунта и подключение площадок отключены.', demo: true } : m.billing_notice;
+  const n = m.is_demo ? { level: 'info demo-banner', text: demoText, demo: true } : m.billing_notice;
   if (!n || store.get('banner_hidden') === `${n.kind || 'demo'}:${todayISO()}`) return null;
   const el = h('div', { class: `top-banner ${n.level || ''}`, role: 'status' }, h('span', {}, n.text),
     n.demo ? null : h('a', { href: '#/billing', class: 'btn small' }, 'Тариф и счета'),
@@ -258,9 +289,21 @@ function topBanner() {
 // Все разделы, не поместившиеся в нижнюю панель телефона
 export function moreSheet(items, route) {
   const groups = [...NAV_GROUPS, ['more', 'Ещё']].map(([g, title]) => [title, items.filter(([, d]) => d.group === g)]).filter(([, list]) => list.length);
-  openModal('Разделы', h('div', {}, groups.map(([title, list]) => h('div', {},
-    groups.length > 1 ? h('div', { class: 'nav-group', style: { color: 'var(--muted)', padding: '10px 2px 4px' } }, title) : null,
-    h('div', { class: 'more-grid' }, list.map(([key, d]) => h('a', { href: `#/${key}`, class: key === route ? 'active' : '', onclick: () => closeModal() }, icon(d.icon), d.title)))))),
+  const install = installPrompt && !window.matchMedia('(display-mode: standalone)').matches
+    ? h('button', { class: 'install-app-offer', onclick: async () => {
+      const prompt = installPrompt;
+      installPrompt = null;
+      await prompt.prompt();
+      const { outcome } = await prompt.userChoice;
+      closeModal();
+      if (outcome === 'accepted') toast('Приложение добавлено на главный экран');
+    } }, icon('download'), h('span', {}, h('b', {}, 'Установить на телефон'), h('small', {}, 'Быстрый доступ с главного экрана')))
+    : null;
+  openModal('Разделы', h('div', { class: 'section-picker' },
+    groups.map(([title, list]) => h('div', {},
+      groups.length > 1 ? h('div', { class: 'nav-group', style: { color: 'var(--muted)', padding: '10px 2px 4px' } }, title) : null,
+      h('div', { class: 'more-grid' }, list.map(([key, d]) => h('a', { href: `#/${key}`, class: key === route ? 'active' : '', onclick: () => closeModal() }, icon(d.icon), d.title))))),
+    install),
   [h('button', { class: 'btn', onclick: () => closeModal() }, 'Закрыть'), h('span', { class: 'spacer' }),
     h('span', { class: 'muted small' }, `${state.me.name} · ${ROLE[state.me.role]}`)]);
 }
@@ -278,9 +321,16 @@ export function switchProperty(id) {
   render();
 }
 
-export function propertySwitcher(cls) {
+export function propertySwitcher(cls, withAll = false) {
   if (state.me.properties.length < 2) return null;
-  return h('select', { class: cls, onchange: (e) => switchProperty(e.target.value), 'aria-label': 'Объект' },
+  return h('select', { class: cls, onchange: (e) => {
+    const id = e.target.value;
+    if (withAll) {
+      store.set('scope', id === 'all' ? 'all' : 'current');
+      if (id === 'all' || id === state.propertyId) return render();
+    }
+    switchProperty(id);
+  }, 'aria-label': 'Объект' },
     state.me.properties.map((p) => h('option', { value: p.id, selected: p.id === state.propertyId }, p.name)));
 }
 
