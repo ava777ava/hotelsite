@@ -168,7 +168,9 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
   let justDragged = false;
   let pressTimer = null;
   const begin = (ev, mode, active) => {
+    const scroll = bar.closest('.board-scroll');
     st = {
+      scroll, nav: document.querySelector('.mobile-nav'), startLeft: scroll.scrollLeft, startTop: scroll.scrollTop,
       id: ev.pointerId, listeners: new AbortController(), left: bar.style.left, width: bar.style.width,
       mode, active, startX: ev.clientX, startY: ev.clientY, moved: false, startCheckIn: b.check_in, startCheckOut: b.check_out,
       roomId: b.room_id, curRoomId: b.room_id, resultCheckIn: b.check_in, resultCheckOut: b.check_out,
@@ -208,6 +210,29 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
   // Пока полоска «поднята» долгим нажатием, шахматка не должна прокручиваться вслед за пальцем
   bar.addEventListener('touchmove', (ev) => { if (st?.active && ev.cancelable) ev.preventDefault(); }, { passive: false });
   bar.addEventListener('contextmenu', (ev) => { if (draggable) ev.preventDefault(); });
+  // Задержка у края позволяет попасть в крайнюю клетку без прокрутки.
+  function edgeSpeed(pos, min, max) {
+    const zone = Math.min(36, (max - min) / 4);
+    const distance = Math.min(pos - min, max - pos);
+    if (distance < 0 || distance >= zone) return 0;
+    return (pos - min < max - pos ? -1 : 1) * (80 + 230 * (1 - distance / zone));
+  }
+  function scrollFrame(now) {
+    if (!st) return;
+    if (!bar.isConnected) return cancel();
+    const { scroll, vx, vy, point } = st;
+    st.frame = null;
+    if (now < st.nextTick) {
+      st.frame = requestAnimationFrame(scrollFrame);
+      return;
+    }
+    const dt = Math.min(now - st.nextTick, 40) / 1000;
+    st.nextTick = now;
+    const left = scroll.scrollLeft, top = scroll.scrollTop;
+    scroll.scrollBy({ left: vx * dt, top: vy * dt, behavior: 'instant' });
+    if (left !== scroll.scrollLeft || top !== scroll.scrollTop) st.scrolled = true;
+    preview(point);
+  }
   function preview(ev) {
     if (ev.pointerId !== st?.id) return;
     if (!bar.isConnected) return cancel();
@@ -217,7 +242,8 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
       if (Math.abs(dx) > 8 || Math.abs(ev.clientY - st.startY) > 8) cancel();
       return;
     }
-    const dayDelta = Math.round(dx / cellW);
+    const { scroll } = st;
+    const dayDelta = Math.round((dx + scroll.scrollLeft - st.startLeft) / cellW);
     let curCheckIn = st.startCheckIn, curCheckOut = st.startCheckOut;
     if (st.mode === 'move') {
       curCheckIn = addDays(st.startCheckIn, dayDelta);
@@ -229,11 +255,30 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
       curCheckOut = addDays(st.startCheckOut, dayDelta);
       if (diffDays(st.startCheckIn, curCheckOut) < 1) curCheckOut = addDays(st.startCheckIn, 1);
     }
-    const scroll = bar.closest('.board-scroll');
     const bounds = scroll.getBoundingClientRect();
     const head = scroll.querySelector('.b-head').getBoundingClientRect();
     const side = scroll.querySelector('.b-side').getBoundingClientRect();
-    const inside = ev.clientX >= side.right && ev.clientX < bounds.right && ev.clientY >= head.bottom && ev.clientY < bounds.bottom;
+    const rightEdge = Math.min(innerWidth, bounds.left + scroll.clientWidth);
+    const nav = st.nav?.getBoundingClientRect();
+    const bottomEdge = Math.min(nav?.height ? nav.top : innerHeight, bounds.top + scroll.clientHeight);
+    const topEdge = Math.max(0, head.bottom);
+    const inside = ev.clientX >= side.right && ev.clientX < rightEdge && ev.clientY >= topEdge && ev.clientY < bottomEdge;
+    const nearEdge = inside && (st.moved || Math.hypot(dx, ev.clientY - st.startY) > 8);
+    let vx = nearEdge ? edgeSpeed(ev.clientX, side.right, rightEdge) : 0;
+    let vy = nearEdge && st.mode === 'move' ? edgeSpeed(ev.clientY, topEdge, bottomEdge) : 0;
+    if ((vx < 0 && scroll.scrollLeft <= 0) || (vx > 0 && scroll.scrollLeft >= scroll.scrollWidth - scroll.clientWidth - 0.5)) vx = 0;
+    if ((vy < 0 && scroll.scrollTop <= 0) || (vy > 0 && scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 0.5)) vy = 0;
+    if (Math.sign(vx) !== Math.sign(st.vx || 0) || Math.sign(vy) !== Math.sign(st.vy || 0)) {
+      st.nextTick = performance.now() + 180;
+    }
+    st.vx = vx;
+    st.vy = vy;
+    st.point = ev;
+    if ((vx || vy) && !st.frame) st.frame = requestAnimationFrame(scrollFrame);
+    if (!vx && !vy && st.frame) {
+      cancelAnimationFrame(st.frame);
+      st.frame = null;
+    }
     const hit = inside && roomRows.find((rr) => {
       const r = rr.track.getBoundingClientRect();
       return ev.clientY >= r.top && ev.clientY < r.bottom;
@@ -272,6 +317,7 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
     clearTimeout(pressTimer);
     if (ev.type === 'pointerup' && st.active && st.moved && bar.isConnected) preview(ev);
     const done = st; st = null;
+    cancelAnimationFrame(done.frame);
     done.listeners.abort();
     done.tip?.remove();
     bar.classList.remove('dragging', 'lifted', 'outside-grid');
@@ -281,7 +327,10 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
     if (bar.hasPointerCapture(done.id)) bar.releasePointerCapture(done.id);
     if (!done.moved && !done.tip && ev.type === 'pointerup') return;
     justDragged = true;
-    if (!bar.isConnected || !done.active || !done.moved || done.invalid || ev.type !== 'pointerup') return;
+    if (!bar.isConnected || !done.active || !done.moved || done.invalid || ev.type !== 'pointerup') {
+      if (done.scrolled) done.scroll.scrollTo(done.startLeft, done.startTop);
+      return;
+    }
     const change = {};
     if (done.resultCheckIn !== done.startCheckIn) change.check_in = done.resultCheckIn;
     if (done.resultCheckOut !== done.startCheckOut) change.check_out = done.resultCheckOut;
@@ -567,7 +616,7 @@ export function drawBoard(data, reload, focus = null) {
     h('span', {}, h('i', { class: 'dot', style: { background: 'repeating-linear-gradient(135deg,#9AA296 0 3px,#C9CEC5 3px 6px)' } }), 'Даты закрыты'),
     h('span', {}, 'Штриховка — заявка, ждёт подтверждения'),
     can('manager') ? h('span', { style: { marginLeft: 'auto' } }, matchMedia('(pointer: coarse)').matches
-      ? 'Коснитесь клетки для новой брони. Для переноса удерживайте бронь и ведите к нужному номеру.' : 'Протяните по свободным клеткам, чтобы создать бронь') : null);
+      ? 'Коснитесь клетки для новой брони. Удерживайте бронь для переноса. Задержитесь у края для прокрутки.' : 'Протяните по свободным клеткам, чтобы создать бронь') : null);
   const scroll = h('div', { class: 'board-scroll' }, board);
   return h('div', {}, scroll, notesBox, legend);
 }

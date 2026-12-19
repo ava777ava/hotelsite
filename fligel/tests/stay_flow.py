@@ -47,6 +47,48 @@ def check_gestures(ctx, page, bar, rooms, mobile, today):
         scroll.evaluate("(el, left) => el.scrollLeft = left", left)
         reset()
 
+        # Не отпуская палец, прокручиваем обе оси и возвращаемся к началу.
+        rect = scroll.bounding_box()
+        right = rect["x"] + rect["width"] - 8
+        nav = page.locator(".mobile-nav").bounding_box()
+        bottom = min(rect["y"] + rect["height"], nav["y"]) - 8
+        hold()
+        touch("Move", (right, bottom))
+        page.wait_for_function("""() => {
+            const el = document.querySelector('.board-scroll');
+            return el.scrollLeft > 65 && el.scrollTop > 65;
+        }""", timeout=3000)
+        touch("Move", (x, y))
+        stopped = scroll.evaluate("el => [el.scrollLeft, el.scrollTop]")
+        page.wait_for_timeout(240)
+        assert scroll.evaluate("el => [el.scrollLeft, el.scrollTop]") == stopped
+        # Продолжаем до последней строки, затем проверяем предварительные даты.
+        touch("Move", (right, bottom))
+        page.wait_for_function("""() => {
+            const el = document.querySelector('.board-scroll');
+            return el.scrollLeft + el.clientWidth >= el.scrollWidth &&
+                   el.scrollTop + el.clientHeight >= el.scrollHeight;
+        }""", timeout=6000)
+        expect(tip).to_contain_text("115")
+        offset = scroll.evaluate("el => el.scrollLeft") - left
+        shift = int((right - x + offset) / day + 0.5)
+        touch("End")
+        expect(modal.locator("select")).to_have_value(rooms[-1]["id"])
+        dates = modal.locator("input[type=date]")
+        expect(dates.first).to_have_value(str(today + timedelta(days=shift)))
+        expect(dates.last).to_have_value(str(today + timedelta(days=shift + 3)))
+        with page.expect_response(lambda response: "/api/board?" in response.url):
+            modal.get_by_role("button", name="Отмена", exact=True).click()
+        expect(modal).to_have_count(0)
+        scroll.evaluate("(el, left) => el.scrollTo(left, 0)", left)
+        reset()
+
+        hold()
+        touch("Move", (right, bottom))
+        page.wait_for_function("() => document.querySelector('.board-scroll').scrollTop > 50", timeout=3000)
+        touch("Cancel")
+        reset()
+
         hold()
         touch("End")
         reset()
@@ -110,7 +152,7 @@ def run(browser, base, width):
     headers = {"Authorization": "Bearer " + token}
     setup = api.post(base + "/api/setup", headers=headers, data={
         "name": "Дом", "first_number": 101,
-        "room_types": [{"name": "Стандарт", "count": 3, "capacity": 2, "base_price": 3500}],
+        "room_types": [{"name": "Стандарт", "count": 15, "capacity": 2, "base_price": 3500}],
     })
     assert setup.ok, setup.text()
     rooms = api.get(base + "/api/board", headers=headers).json()["room_types"][0]["rooms"]
