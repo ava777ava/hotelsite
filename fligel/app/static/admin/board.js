@@ -222,6 +222,7 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
     bar.classList.remove('dragging', 'lifted');
     try { bar.releasePointerCapture(ev.pointerId); } catch { /* уже отпущено */ }
     if (!done.active || !done.moved) return;
+    if (ev.type === 'pointercancel') { reload(); return; }
     justDragged = true;
     setTimeout(() => { justDragged = false; }, 400);
     const change = {};
@@ -236,7 +237,7 @@ export function bindBarDrag(bar, b, room, draggable, ctx) {
   bar.addEventListener('click', (ev) => {
     if (state.me.role === 'landlord') return;
     if (justDragged) { justDragged = false; ev.preventDefault(); return; }
-    bookingDrawer(b, reload);
+    bookingDrawer(b, reload, draggable ? () => moveDialog(b, {}, reload) : null);
   });
 }
 
@@ -246,16 +247,21 @@ export async function moveDialog(b, change, reload) {
   await ensureBoardData();
   const rooms = allRooms();
   const roomName = (id) => { const r = rooms.find((x) => x.id === id); return r ? `№${r.name} · ${r.type}` : '—'; };
-  const oldTotal = Math.round(Number(b.total_price || 0));
-  const paid = Math.round(Number(b.paid_amount || 0));
+  const oldTotal = Number(b.total_price || 0);
+  const paid = Number(b.paid_amount || 0);
+  const money = (v) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
   const f = {};
   const note = h('div', { class: 'note', style: { display: 'none' } });
   f.room_id = h('select', { class: 'input', onchange: () => requote() }, rooms.map((r) => h('option', { value: r.id, selected: r.id === (change.room_id || b.room_id) }, `№${r.name} · ${r.type}`)));
+  let duration = diffDays(change.check_in || b.check_in, change.check_out || b.check_out);
   f.check_in = h('input', { class: 'input', type: 'date', value: change.check_in || b.check_in, onchange: () => {
-    if (f.check_out.value <= f.check_in.value) f.check_out.value = addDays(f.check_in.value, 1);
+    if (f.check_in.value) f.check_out.value = addDays(f.check_in.value, duration);
     requote();
   } });
-  f.check_out = h('input', { class: 'input', type: 'date', value: change.check_out || b.check_out, onchange: () => requote() });
+  f.check_out = h('input', { class: 'input', type: 'date', value: change.check_out || b.check_out, onchange: () => {
+    if (f.check_in.value && f.check_out.value > f.check_in.value) duration = diffDays(f.check_in.value, f.check_out.value);
+    requote();
+  } });
   f.price = h('input', { class: 'input', money: true, type: 'number', inputmode: 'decimal', min: 0, value: oldTotal, oninput: () => { priceMode = 'custom'; drawPriceMode(); drawSummary(); } });
   let priceMode = 'keep';
   let tariff = null; // стоимость по тарифам на выбранные даты и номер
@@ -267,66 +273,93 @@ export async function moveDialog(b, change, reload) {
     modeBox.innerHTML = '';
     [['recalc', 'По тарифу'], ['keep', 'Как было']].forEach(([k, l]) => modeBox.append(h('button', {
       type: 'button', class: priceMode === k ? 'on' : '', style: { flex: 1 }, disabled: k === 'recalc' && tariff === null,
-      onclick: () => { priceMode = k; f.price.value = k === 'recalc' ? Math.round(tariff) : oldTotal; drawPriceMode(); drawSummary(); },
+      onclick: () => { priceMode = k; f.price.value = k === 'recalc' ? tariff : oldTotal; drawPriceMode(); drawSummary(); },
     }, l)));
     hint.textContent = tariff === null ? 'Считаю стоимость по тарифам…'
-      : `По тарифам на новые даты: ${fmtMoney(tariff)}. Прежняя стоимость: ${fmtMoney(oldTotal)}. Можно ввести свою сумму.`;
+      : `По тарифам на новые даты: ${money(tariff)}. Прежняя стоимость: ${money(oldTotal)}. Можно ввести свою сумму.`;
   };
-  const nightsOf = (ci, co) => Math.max(diffDays(ci, co), 0);
+  const nightsOf = (ci, co) => ci && co ? Math.max(diffDays(ci, co), 0) : 0;
   const drawSummary = () => {
     const ci = f.check_in.value, co = f.check_out.value;
-    const total = Math.round(Number(f.price.value || 0));
-    const diff = total - oldTotal;
+    const total = Number(f.price.value || 0);
+    const diff = Math.round((total - oldTotal) * 100) / 100;
     summary.innerHTML = '';
     summary.append(...[
       h('div', { class: 'move-row' }, h('span', { class: 'lbl' }, 'Было'),
-        h('span', {}, `${roomName(b.room_id)} · ${fmtShort(b.check_in)} — ${fmtShort(b.check_out)} (${nightsOf(b.check_in, b.check_out)} ${nightsWord(nightsOf(b.check_in, b.check_out))}) · ${fmtMoney(oldTotal)}`)),
+        h('span', {}, `${roomName(b.room_id)} · ${fmtShort(b.check_in)} — ${fmtShort(b.check_out)} (${nightsOf(b.check_in, b.check_out)} ${nightsWord(nightsOf(b.check_in, b.check_out))}) · ${money(oldTotal)}`)),
       h('div', { class: 'move-row now' }, h('span', { class: 'lbl' }, 'Станет'),
-        h('span', {}, `${roomName(f.room_id.value)} · ${ci ? fmtShort(ci) : '—'} — ${co ? fmtShort(co) : '—'} (${nightsOf(ci, co)} ${nightsWord(nightsOf(ci, co))}) · `, h('b', {}, fmtMoney(total)),
-          diff ? h('span', { class: diff > 0 ? 'delta up' : 'delta down' }, ` ${diff > 0 ? '+' : '−'}${fmtMoney(Math.abs(diff))}`) : null)),
-      paid ? h('div', { class: 'muted small', style: { marginTop: '6px' } }, `Оплачено ${fmtMoney(paid)}, останется доплатить ${fmtMoney(Math.max(total - paid, 0))}`) : null,
+        h('span', {}, `${roomName(f.room_id.value)} · ${ci ? fmtShort(ci) : '—'} — ${co ? fmtShort(co) : '—'} (${nightsOf(ci, co)} ${nightsWord(nightsOf(ci, co))}) · `, h('b', {}, money(total)),
+          diff ? h('span', { class: diff > 0 ? 'delta up' : 'delta down' }, ` ${diff > 0 ? '+' : '−'}${money(Math.abs(diff))}`) : null)),
+      paid ? h('div', { class: 'muted small', style: { marginTop: '6px' } }, `Оплачено ${money(paid)}, ${paid > total ? 'переплата' : 'доплатить'} ${money(Math.abs(total - paid))}`) : null,
     ].filter(Boolean));
   };
-  let timer;
+  let timer, revision = 0;
+  const amount = (q) => Math.max(0, Math.round((Number(q.total) - Number(b.discount_amount || 0)) * 100) / 100);
   async function quoteFor(room, ci, co) {
-    return api('GET', '/api/bookings/quote?' + qs({ room_id: room, check_in: ci, check_out: co, exclude: b.id }));
+    return api('GET', '/api/bookings/quote?' + qs({ room_id: room, check_in: ci, check_out: co, exclude: b.id, guests: b.guests_count, rate_plan_id: b.rate_plan_id }));
   }
   function requote() {
     clearTimeout(timer);
+    const current = ++revision;
+    confirmBtn.disabled = true;
+    tariff = null;
+    drawPriceMode();
+    note.style.display = 'none';
     drawSummary();
     timer = setTimeout(async () => {
       const ci = f.check_in.value, co = f.check_out.value;
       if (!ci || !co || co <= ci) { note.className = 'note bad'; note.textContent = 'Дата выезда должна быть позже даты заезда'; note.style.display = ''; return; }
       try {
         const q = await quoteFor(f.room_id.value, ci, co);
-        tariff = Number(q.total);
-        if (priceMode === 'recalc') f.price.value = Math.round(tariff);
+        if (current !== revision) return;
+        tariff = amount(q);
+        const changed = f.room_id.value !== b.room_id || ci !== b.check_in || co !== b.check_out;
+        confirmBtn.disabled = !!q.busy || !changed;
+        if (priceMode === 'recalc') f.price.value = tariff;
         const warn = [];
         if (q.busy) warn.push(q.busy);
         if (q.closed_dates.length && b.status !== 'blocked') warn.push('Продажи на часть дат закрыты');
         if (q.nights < q.min_stay && b.status !== 'blocked') warn.push(`Минимальный срок — ${q.min_stay} ${nightsWord(q.min_stay)}`);
         if (warn.length) { note.className = 'note bad'; note.textContent = warn.join('. '); note.style.display = ''; } else note.style.display = 'none';
-      } catch { /* ошибку покажем при подтверждении */ }
+      } catch (err) {
+        if (current !== revision) return;
+        note.className = 'note bad';
+        note.textContent = err.message;
+        note.append(h('button', { class: 'btn small', onclick: requote }, 'Проверить ещё раз'));
+        note.style.display = '';
+        hint.textContent = '';
+        return;
+      }
       drawPriceMode(); drawSummary();
     }, 200);
   }
   // была ли прежняя цена посчитана автоматически: тогда по умолчанию пересчитываем
   try {
-    tariffOld = Number((await quoteFor(b.room_id, b.check_in, b.check_out)).total);
-    if (Math.round(tariffOld) === oldTotal) priceMode = 'recalc';
+    tariffOld = amount(await quoteFor(b.room_id, b.check_in, b.check_out));
+    if (tariffOld === oldTotal) priceMode = 'recalc';
   } catch { /* оставим «как было» */ }
   const confirmBtn = h('button', { class: 'btn primary', onclick: async () => {
+    if (b.status !== 'blocked' && (!f.price.value || !Number.isFinite(Number(f.price.value)))) return toast('Проверьте стоимость');
     confirmBtn.disabled = true;
+    const fields = [f.room_id, f.check_in, f.check_out, f.price, ...modeBox.children];
+    fields.forEach((field) => { field.disabled = true; });
     const payload = b.status === 'blocked' ? {} : { total_price: f.price.value || 0 };
     if (f.room_id.value !== b.room_id) payload.room_id = f.room_id.value;
     if (f.check_in.value !== b.check_in) payload.check_in = f.check_in.value;
     if (f.check_out.value !== b.check_out) payload.check_out = f.check_out.value;
     try {
-      await api('PATCH', `/api/bookings/${b.id}`, { ...payload, expected_updated_at: b.updated_at });
+      const updated = await api('PATCH', `/api/bookings/${b.id}`, { ...payload, expected_updated_at: b.updated_at });
       closeModal(); reload();
       toastUndo('Бронь перенесена', () => api('PATCH', `/api/bookings/${b.id}`,
-        b.status === 'blocked' ? { room_id: b.room_id, check_in: b.check_in, check_out: b.check_out } : { room_id: b.room_id, check_in: b.check_in, check_out: b.check_out, total_price: b.total_price }), reload);
-    } catch (ex) { note.className = 'note bad'; note.textContent = ex.message; note.style.display = ''; confirmBtn.disabled = false; }
+        { expected_updated_at: updated.updated_at, room_id: b.room_id, check_in: b.check_in, check_out: b.check_out,
+          total_price: b.status === 'blocked' ? undefined : b.total_price }), reload);
+    } catch (ex) {
+      fields.forEach((field) => { field.disabled = false; });
+      note.className = 'note bad';
+      note.textContent = ex.message;
+      note.style.display = '';
+      confirmBtn.disabled = false;
+    }
   } }, 'Подтвердить перенос');
   const title = b.status === 'blocked' ? 'Перенести закрытые даты?' : `Перенести бронь${b.guest_name ? ` «${b.guest_name}»` : ''}?`;
   openModal(title, h('div', {}, note, summary,

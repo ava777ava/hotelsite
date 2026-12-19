@@ -504,3 +504,29 @@
   .directory > .card .table-wrap { border-top: 1px solid var(--line); }
   .directory table.list td[data-l="Гость"] b { font-size: 14px; font-weight: 600; letter-spacing: -.015em; }
 }
+
+/* Действия с бронью и проживающие */
+.booking-shortcuts, .booking-resident {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.booking-shortcuts .btn { flex: 1 1 auto; min-height: 44px; padding-inline: 8px; }
+.booking-shortcuts [aria-expanded=true] { background: var(--pine-soft); color: var(--pine); }
+.booking-stays {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+  background: var(--surface-2);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.booking-resident { border-top: 1px solid var(--line); padding-top: 10px; margin: 0; }
+.booking-resident span { flex: 1 1 125px; }
+.booking-resident small { display: block; color: var(--muted); margin-top: 3px; }
+.booking-resident .btn { min-height: 44px; }
+.move-summary .move-row { display: grid; grid-template-columns: 54px minmax(0, 1fr); }

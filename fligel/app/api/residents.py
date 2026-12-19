@@ -64,13 +64,15 @@ def journal(c: Ctx):
     if not 0 <= (end-start).days <= 365:
         raise ApiError(422, "Выберите период от 1 до 366 дней")
     export = c.q.get("xlsx") == "1"
+    booking_id = parse_uuid(c.q["booking_id"]) if "booking_id" in c.q else None
     with tx() as conn:
-        rows = all_(conn, """SELECT b.id, b.check_in, b.check_out, b.guest_name, b.guests_count,
+        rows = all_(conn, """SELECT b.id, b.room_id, b.check_in, b.check_out, b.guest_name, b.guests_count,
             b.status, r.name AS room, p.name AS hotel FROM bookings b
             JOIN rooms r ON r.id=b.room_id JOIN properties p ON p.id=b.property_id
             WHERE b.account_id=%s AND b.property_id=%s AND b.check_in<=%s AND b.check_out>=%s
+            AND (%s::uuid IS NULL OR b.id=%s)
             AND (b.status='confirmed' OR EXISTS (SELECT FROM residents WHERE booking_id=b.id))
-            ORDER BY b.check_in,r.name""", (c.account_id, parse_uuid(c.q.get("property_id")), end, start))
+            ORDER BY b.check_in,r.name""", (c.account_id, parse_uuid(c.q.get("property_id")), end, start, booking_id, booking_id))
         index = {b["id"]: b for b in rows}
         for b in rows:
             b["people"] = []

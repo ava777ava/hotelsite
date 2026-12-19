@@ -2682,6 +2682,10 @@ class ResidentTests(Base):
         with patch.dict(os.environ, RESIDENT_KEY=Fernet.generate_key().decode()):
             self.assertEqual(self.client.post(path, headers=b["h"], json=data).status_code, 404)
             self.assertEqual(self.client.get(url, headers=b["h"]).json(), [])
+            single = url + "&booking_id=" + bid
+            self.assertEqual([row["id"] for row in self.client.get(single, headers=a["h"]).json()], [bid])
+            self.assertEqual(self.client.get(single, headers=b["h"]).json(), [])
+            self.assertEqual(self.client.get(url + "&booking_id=" + a["rooms"][0]["id"], headers=a["h"]).json(), [])
             def save(**kw):
                 return self.client.post(path, headers=a["h"], json={**data, **kw})
             self.assertEqual(save(arrival=d(1)).status_code, 422)

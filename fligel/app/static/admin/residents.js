@@ -1,4 +1,4 @@
-import { api, closeDrawer, downloadCsv, h, icon, addDays, openDrawer, qs, state, todayISO, toast } from './core.js';
+import { G, api, closeDrawer, downloadCsv, h, icon, addDays, openDrawer, qs, state, todayISO, toast } from './core.js';
 
 const button = (text, onclick, cls = '') => h('button', { class: 'btn ' + cls, type: 'button', onclick }, text);
 const dateText = s => s.split('-').reverse().join('.');
@@ -14,6 +14,48 @@ async function recognize(file) {
   const image = canvas.toDataURL('image/jpeg', 0.84).split(',')[1];
   canvas.width = 0;
   return api('POST', '/api/residents/scan', { image });
+}
+
+// Из карточки открываем только проживающих выбранной брони.
+export async function stayDialog(booking, trigger) {
+  const actions = trigger.parentElement;
+  const existing = actions.nextElementSibling;
+  if (existing?.classList.contains('booking-stays')) {
+    existing.remove();
+    trigger.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  if (G.drawerDirty) return toast('Сначала сохраните изменения брони');
+  trigger.disabled = true;
+  const panel = h('div', { class: 'booking-stays', role: 'status' }, 'Открываем журнал…');
+  actions.after(panel);
+  trigger.setAttribute('aria-expanded', 'true');
+  try {
+    const [b] = await api('GET', '/api/residents?' + qs({
+      property_id: booking.property_id || state.propertyId, booking_id: booking.id,
+      from: booking.check_in, to: booking.check_in,
+    }));
+    if (!trigger.isConnected) return;
+    if (!b || b.id !== booking.id || b.room_id !== booking.room_id || b.status !== 'confirmed' || b.check_in !== booking.check_in || b.check_out !== booking.check_out) {
+      panel.textContent = 'Бронь изменилась. Откройте её заново.';
+      return;
+    }
+    const edit = (person, leaving = false) => {
+      if (G.drawerDirty) return toast('Сначала сохраните изменения брони');
+      editor(b, person, null, leaving);
+    };
+    panel.replaceChildren(h('strong', {}, '№ ' + b.room + ' · Внесено гостей ' + b.people.length + ' из ' + b.guests_count));
+    for (const person of b.people) {
+      panel.append(h('div', { class: 'booking-resident' },
+        h('span', {}, person.name, h('small', {}, person.departure ? 'Выехал ' + dateText(person.departure) : 'С ' + dateText(person.arrival))),
+        person.departure ? null : button('Оформить выезд', () => edit(person, true), 'small')));
+    }
+    if (b.people.length < b.guests_count) {
+      panel.append(b.check_in > todayISO() ? 'Заезд с ' + dateText(b.check_in) :
+        button(b.people.length ? 'Добавить гостя' : 'Заселить гостя', () => edit({}), 'primary'));
+    }
+  } catch (err) { panel.textContent = err.message; }
+  finally { trigger.disabled = false; }
 }
 
 function editor(b, p, reload, leaving = false) {
@@ -62,7 +104,14 @@ function editor(b, p, reload, leaving = false) {
     f.departure.parentElement.hidden=!p.id;
     f.name.parentElement.after(f.birth.parentElement);
   }
-  if (leaving) f.departure.value = todayISO();
+  f.arrival.min = b.check_in;
+  f.arrival.max = [todayISO(), addDays(b.check_out, -1)].sort()[0];
+  f.departure.min = p.arrival || b.check_in;
+  f.departure.max = todayISO() < b.check_out ? todayISO() : b.check_out;
+  if (leaving) {
+    if (!p.departure) f.departure.value = todayISO() <= b.check_out ? todayISO() : '';
+    body.append(message);
+  }
   if (!leaving && (p.number || p.kind)) body.querySelector('details').open = true;
 
 
@@ -80,7 +129,7 @@ function editor(b, p, reload, leaving = false) {
       await api('POST', '/api/residents/' + b.id, { id: p.id, version: p.version, remove,
         ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])) });
       closeDrawer();
-      await reload();
+      await reload?.();
       toast(remove?'Запись удалена':leaving?'Выезд оформлен':p.id?'Данные обновлены':'Гость заселён');
     } catch (err) { toast(err.message); }
     finally { save.disabled = false; }

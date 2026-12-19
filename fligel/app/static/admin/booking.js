@@ -1,3 +1,4 @@
+import { stayDialog } from './residents.js';
 // Флигель — интерфейс администратора (раздел «карточка брони»). ES-модуль без сборки.
 import { render } from './app.js';
 import { G, SOURCE, addDays, api, can, closeDrawer, closeModal, copyText, diffDays, fmtDate, fmtDateTime, fmtMoney, fmtShort, h, icon, letterhead, nightsWord, openDrawer, openModal, parseISO, qs, requestCloseDrawer, state, toast, toastUndo, todayISO } from './core.js';
@@ -195,7 +196,7 @@ export function loadDraft() {
 }
 export const clearDraft = () => { clearTimeout(draftTimer); try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } };
 
-export async function bookingDrawer(b, onSaved) {
+export async function bookingDrawer(b, onSaved, move = null) {
   await ensureBoardData();
   const isNew = !b.id;
   // Новая бронь, открытая кнопкой (а не кликом по клетке шахматки): подхватываем черновик, если закрыли случайно
@@ -405,6 +406,10 @@ export async function bookingDrawer(b, onSaved) {
     isNew && state.me.properties.length > 1 ? h('div', { class: 'booking-property' }, icon('hotel'), G.boardData.property.name) : null,
     note,
     ref ? h('div', { class: 'ref-line muted' }, `Бронь № ${ref}`, h('button', { type: 'button', class: 'link', onclick: () => copyText(ref, 'Номер брони скопирован') }, 'скопировать')) : null,
+    move || (can('owner') && b.id && b.status === 'confirmed') ? h('div', { class: 'booking-shortcuts' },
+      move ? h('button', { type: 'button', class: 'btn', onclick: () => { if (requestCloseDrawer()) move(); } }, icon('calendar'), 'Перенести') : null,
+      can('owner') && b.id && b.status === 'confirmed' ? h('button', { type: 'button', class: 'btn', 'aria-expanded': 'false', onclick: (e) =>
+        stayDialog(b, e.currentTarget) }, icon('user'), 'Заезд и выезд') : null) : null,
     statusSeg,
     h('div', { class: 'row2' }, dateField('Заезд', arrivalLabel, f.check_in), dateField('Выезд', departureLabel, f.check_out)),
     readOnly || imported ? null : h('div', { class: 'nights-chips' }, h('span', { class: 'muted small' }, 'Ночей'), nights),
