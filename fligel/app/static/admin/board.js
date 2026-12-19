@@ -55,6 +55,9 @@ export const hiddenTypes = () => { try { return new Set(JSON.parse(store.get('bo
 
 export async function viewBoard(main) {
   if (!state.boardFrom) state.boardFrom = addDays(todayISO(), -2);
+  let focus = G.focusConflict?.property_id === state.propertyId && can('manager') ? G.focusConflict : null;
+  G.focusConflict = null;
+  let reveal = !!focus;
   applyZoom();
   main.classList.add('planner');
   const head = h('div', { class: 'page-head' }, h('h1', {}, 'Шахматка'));
@@ -101,18 +104,29 @@ export async function viewBoard(main) {
       const data = await api('GET', (state.me.role === 'landlord' ? '/api/landlord/board?' : '/api/board?') + qs({ property_id: state.propertyId, from: state.boardFrom, days: state.boardDays }));
       if (request !== latest || !main.isConnected) return;
       G.boardData = data;
-      state.conflicts = G.boardData.open_conflicts;
-      banner.innerHTML = '';
-      if (G.boardData.open_conflicts) {
+      if (focus && data.open_conflicts) {
+        try {
+          const active = await api('GET', '/api/conflicts');
+          if (request !== latest || !main.isConnected) return;
+          if (!active.some((item) => item.id === focus?.id)) focus = null;
+        } catch { /* без сети доступна последняя шахматка */ }
+        if (request !== latest || !main.isConnected) return;
+      }
+      if (focus && (!data.open_conflicts || focus.check_out <= data.days[0] || focus.check_in > data.days.at(-1))) focus = null;
+      banner.replaceChildren();
+      if (can('manager') && data.open_conflicts) {
+        const message = focus
+          ? `${SOURCE[focus.channel] || 'Площадка'} · ${focus.target_name} · ${fmtShort(focus.check_in)} — ${fmtShort(focus.check_out)}. `
+          : `Конфликтов по всем объектам: ${data.open_conflicts}. `;
         banner.append(h('div', { class: 'banner' }, h('b', {}, '!'),
-          h('div', {}, `С площадок пришли брони на уже занятые даты: ${G.boardData.open_conflicts}. `,
-            h('a', { href: '#/channels' }, 'Разобрать конфликты'))));
+          h('div', {}, message, h('a', { href: '#/channels' }, focus ? 'Вернуться к конфликтам' : 'Разобрать конфликты'))));
       }
       // при автообновлении не сбрасываем прокрутку шахматки
       const old = card.querySelector('.board-scroll');
       const pos = old && !resetScroll ? [old.scrollLeft, old.scrollTop] : null;
       card.innerHTML = '';
       const hidden = hiddenTypes();
+      if (focus) hidden.delete(focus.category_id);
       typeFilter.innerHTML = '';
       const types = data.room_types;
       if (types.every((t) => hidden.has(t.id))) types.forEach((t) => hidden.delete(t.id));
@@ -121,12 +135,17 @@ export async function viewBoard(main) {
       typeTitle.textContent = visible.length === types.length ? 'Все номера' : visible.length === 1 ? visible[0].name : `Выбрано ${visible.length}`;
       if (G.boardData.room_types.length > 1) {
         typeFilter.append(h('span', { class: 'muted small' }, 'Категории:'), ...types.map((t) => h('button', { type: 'button', class: 'chip' + (hidden.has(t.id) ? '' : ' on'), 'aria-pressed': String(!hidden.has(t.id)), onclick: () => {
+          focus = null;
           if (hidden.has(t.id)) hidden.delete(t.id); else hidden.add(t.id);
           if (types.every((u) => hidden.has(u.id))) types.forEach((u) => hidden.delete(u.id));
           store.set('board_hidden', JSON.stringify([...hidden])); load();
         } }, t.name)));
       }
-      card.append(drawBoard({ ...data, room_types: visible }, load));
+      card.append(drawBoard({ ...data, room_types: visible }, load, focus));
+      if (reveal) {
+        reveal = false;
+        card.querySelector('.conflict-room .b-side')?.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
       const fresh = card.querySelector('.board-scroll');
       if (pos && fresh) { fresh.scrollLeft = pos[0]; fresh.scrollTop = pos[1]; }
     } catch (ex) {
@@ -371,10 +390,11 @@ export async function moveDialog(b, change, reload) {
   drawPriceMode(); drawSummary(); requote();
 }
 
-export function drawBoard(data, reload) {
+export function drawBoard(data, reload, focus = null) {
   const days = data.days;
   const today = todayISO();
   const cellW = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--cell'), 10) || 44;
+  const affected = (d) => focus && d >= focus.check_in && d < focus.check_out;
   const dayClass = (d, i) => {
     const dt = parseISO(d); const c = [];
     if (dt.getDay() === 0 || dt.getDay() === 6) c.push('we');
@@ -389,7 +409,7 @@ export function drawBoard(data, reload) {
   days.forEach((d, i) => {
     const dt = parseISO(d);
     const dnote = (data.date_notes || {})[d];
-    headRow.append(h('div', { class: 'b-day ' + dayClass(d, i) + (dnote ? ' has-note' : ''), title: [holidayName(d), dnote ? `Заметка: ${dnote}` : (can('manager') ? 'Нажмите, чтобы добавить заметку на эту дату' : '')].filter(Boolean).join('\n'),
+    headRow.append(h('div', { class: 'b-day ' + dayClass(d, i) + (affected(d) ? ' conflict-night' : '') + (dnote ? ' has-note' : ''), title: [holidayName(d), dnote ? `Заметка: ${dnote}` : (can('manager') ? 'Нажмите, чтобы добавить заметку на эту дату' : '')].filter(Boolean).join('\n'),
       onclick: () => can('manager') && dateNoteDialog(d, dnote, reload) },
       dt.getDate() === 1 || i === 0 ? h('span', { class: 'b-month' }, MONTHS_SHORT[dt.getMonth()]) : null,
       h('span', { class: 'n' }, dt.getDate()), h('span', { class: 'w' }, WD[dt.getDay()])));
@@ -439,10 +459,11 @@ export function drawBoard(data, reload) {
     board.append(typeRow);
 
     t.rooms.forEach((room) => {
+      const target = focus && (focus.room_id ? focus.room_id === room.id : focus.room_type_id === t.id);
       const track = h('div', { class: 'b-track' });
       roomRows.push({ room, track });
       const cells = days.map((d, i) => {
-        const c = h('div', { class: 'b-cell ' + dayClass(d, i), 'data-i': i });
+        const c = h('div', { class: 'b-cell ' + dayClass(d, i) + (target && affected(d) ? ' conflict-night' : ''), 'data-i': i });
         c.addEventListener('click', (e) => {
           // на телефоне протягивать неудобно: касание = бронь на одну ночь
           if (lastPointer !== 'mouse' && can('manager')) bookingDrawer({ room_id: room.id, check_in: d, check_out: addDays(d, 1) }, reload);
@@ -482,7 +503,7 @@ export function drawBoard(data, reload) {
           onkeydown: (ev) => {
             if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); bar.click(); }
           },
-          class: `bar ${b.status}${tiny ? ' tiny' : ''}${b.group_id ? ' grouped' : ''}${cutL ? ' cut-left' : ''}${cutR ? ' cut-right' : ''}${draggable ? ' draggable' : ''}`,
+          class: `bar ${b.status}${target && b.check_in < focus.check_out && b.check_out > focus.check_in ? ' conflict-overlap' : ''}${tiny ? ' tiny' : ''}${b.group_id ? ' grouped' : ''}${cutL ? ' cut-left' : ''}${cutR ? ' cut-right' : ''}${draggable ? ' draggable' : ''}`,
           style: { left: `${left + 2}px`, width: `${width}px` },
           title: `${label} · ${SOURCE[b.source]} · ${STATUS[b.status]}\n${fmtDate(b.check_in)} — ${fmtDate(b.check_out)}, ${nights} ${nightsWord(nights)}`
             + (draggable ? '\nПеретащите, чтобы перенести, или потяните за край, чтобы изменить длину' : ''),
@@ -494,7 +515,7 @@ export function drawBoard(data, reload) {
         bindBarDrag(bar, b, room, draggable, { days, cellW, roomRows, reload });
         track.append(bar);
       });
-      board.append(h('div', { class: 'b-row b-room' },
+      board.append(h('div', { class: 'b-row b-room' + (target ? ' conflict-room' : '') },
         h('div', { class: 'b-side' }, h('span', {}, room.name, ['dirty', 'cleaning', 'inspect', 'repair'].includes(room.hk_status) ? h('i', { class: `hk-dot hk-${room.hk_status}`, title: `${HK[room.hk_status]}${room.hk_note ? ': ' + room.hk_note : ''}` }) : null), h('span', { class: 'rt' }, t.name)), track));
     });
   });

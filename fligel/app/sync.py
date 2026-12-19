@@ -178,6 +178,13 @@ def apply_events(conn, feed: dict, events: list[ical.Event], today: date | None 
     ) if exported_at else []
     visible = [b for b in ours if b["updated_at"] <= exported_at]
     echo_used: set = set()
+    # Сверяем только ранее зафиксированные пересечения этого календаря.
+    previous = {
+        (r["external_uid"], r["check_in"], r["check_out"]): r["id"]
+        for r in all_(conn, "SELECT id, external_uid, check_in, check_out FROM sync_conflicts"
+                     " WHERE account_id=%s AND feed_id=%s AND cleared_at IS NULL",
+                     (feed["account_id"], feed["id"]))
+    }
     seen: set[str] = set()
     uid_counts: dict[str, int] = {}  # одинаковые UID в одном календаре встречаются
     for ev in events:
@@ -188,6 +195,7 @@ def apply_events(conn, feed: dict, events: list[ical.Event], today: date | None 
         n = uid_counts.get(ev.uid, 0)
         uid_counts[ev.uid] = n + 1
         uid = ev.uid if n == 0 else f"{ev.uid}#{n}"
+        key = (uid, ev.start, ev.end)
         b = existing.get(uid)
         if b and b["status"] != "cancelled" and b["check_in"] == ev.start and b["check_out"] == ev.end:
             seen.add(uid)
@@ -197,6 +205,7 @@ def apply_events(conn, feed: dict, events: list[ical.Event], today: date | None 
             twin = next((o for o in visible if o["id"] not in echo_used
                          and o["check_in"] == ev.start and o["check_out"] == ev.end), None)
             if twin and feed["room_type_id"]:
+                previous.pop(key, None)  # предполагаемое эхо не доказывает устранение конфликта
                 echo_used.add(twin["id"])
                 res.echoes += 1
                 continue
@@ -212,13 +221,17 @@ def apply_events(conn, feed: dict, events: list[ical.Event], today: date | None 
             overlap = [o for o in ours if o["check_in"] < ev.end and o["check_out"] > ev.start]
             if overlap and all(o["updated_at"] <= exported_at for o in overlap) and _covered(ev, overlap):
                 res.echoes += 1
+                previous.pop(key, None)
                 seen.discard(uid)
                 continue
+        previous.pop(key, None)
         inserted = one(
             conn,
             "INSERT INTO sync_conflicts (account_id, feed_id, room_id, room_type_id, external_uid, check_in,"
             " check_out, summary) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
-            " ON CONFLICT (feed_id, external_uid, check_in, check_out) DO NOTHING RETURNING id",
+            " ON CONFLICT (feed_id, external_uid, check_in, check_out) DO UPDATE"
+            " SET resolved=false, cleared_at=NULL, detected_at=now(), summary=excluded.summary"
+            " WHERE sync_conflicts.cleared_at IS NOT NULL RETURNING id",
             (feed["account_id"], feed["id"], feed["room_id"], feed["room_type_id"], uid, ev.start, ev.end,
              ev.summary[:500]),
         )
@@ -232,6 +245,10 @@ def apply_events(conn, feed: dict, events: list[ical.Event], today: date | None 
                 "Проверьте раздел «Конфликты».",
                 link="#/channels", bell=True,
             )
+    if previous and not skipped:
+        run(conn, "UPDATE sync_conflicts SET resolved=true, cleared_at=now()"
+                  " WHERE account_id=%s AND feed_id=%s AND id=ANY(%s::uuid[])",
+            (feed["account_id"], feed["id"], list(previous.values())))
     # Исчезнувшие из календаря будущие брони — отменены на площадке.
     # Если часть событий не удалось разобрать, их брони выглядят «исчезнувшими» — ничего не отменяем, пока календарь не разбирается целиком.
     for uid, b in ([] if skipped else existing.items()):

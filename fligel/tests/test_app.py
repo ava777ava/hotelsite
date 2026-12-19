@@ -710,6 +710,43 @@ class SyncTests(Base):
         self.client.post(f"/api/conflicts/{conflicts[0]['id']}/resolve", headers=self.ctx["h"])
         self.assertEqual(self.client.get("/api/conflicts", headers=self.ctx["h"]).json(), [])
 
+    def test_conflict_cycle(self):
+        headers = self.ctx["h"]
+        local = self.book(self.ctx, self.room, d(10), d(13)).json()
+        body = feed_text(("av-conflict", d(11), d(14)))
+        self.feed_body = body
+        feed = self.save_feed()
+        url = f"/api/feeds/{feed['id']}/sync"
+
+        def conflicts():
+            return self.client.get("/api/conflicts", headers=headers).json()
+
+        first, = conflicts()
+        self.assertEqual(first["property_id"], self.ctx["prop"]["id"])
+        self.assertEqual(first["feed_id"], feed["id"])
+        self.assertEqual(first["category_id"], self.room["room_type_id"])
+        self.feed_body = body.split("BEGIN:VEVENT")[0]
+        self.assertEqual(self.client.post(url, headers=headers).json()["status"], "error")
+        self.assertEqual(conflicts(), [first])
+        self.feed_body = body.replace(d(11).replace("-", ""), "broken")
+        result = self.client.post(url, headers=headers).json()
+        self.assertIn("разобрать", result["message"])
+        self.assertEqual(conflicts(), [first])
+        self.feed_body = body
+        self.client.patch("/api/bookings/" + local["id"], headers=headers,
+                          json={"room_id": self.ctx["rooms"][1]["id"]})
+        self.assertEqual(self.client.post(url, headers=headers).json()["added"], 1)
+        self.assertEqual(conflicts(), [])
+        self.feed_body = feed_text()
+        self.client.post(url, headers=headers)
+        self.book(self.ctx, self.room, d(10), d(13))
+        self.feed_body = body
+        self.assertEqual(self.client.post(url, headers=headers).json()["conflicts"], 1)
+        self.assertEqual(len(conflicts()), 1)
+        self.feed_body = feed_text()
+        self.client.post(url, headers=headers)
+        self.assertEqual(conflicts(), [])
+
     def test_echo_of_our_booking_is_not_a_conflict(self):
         b = self.book(self.ctx, self.room, d(15), d(18), guest="Наша бронь").json()
         self.book(self.ctx, self.room, d(18), d(19), guest="Ещё одна")

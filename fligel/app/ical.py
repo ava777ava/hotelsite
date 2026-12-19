@@ -76,12 +76,15 @@ def parse_report(text: str, default_tz: str = "Europe/Moscow") -> tuple[list[Eve
     """Разбирает календарь; возвращает (события, сколько событий пропущено как неразбираемые).
     Одно «кривое» событие не должно ломать весь календарь площадки — оно пропускается и считается."""
     text = text.lstrip("\ufeff")
-    if "BEGIN:VCALENDAR" not in text.upper():
+    lines = _unfold(text)
+    if not lines or lines[0].strip().upper() != "BEGIN:VCALENDAR":
         raise ValueError("По ссылке не календарь iCal (нет BEGIN:VCALENDAR)")
+    if lines[-1].strip().upper() != "END:VCALENDAR":
+        raise ValueError("Календарь получен не полностью (нет END:VCALENDAR)")
     events: list[Event] = []
     skipped = 0
     current: dict | None = None
-    for line in _unfold(text):
+    for line in lines:
         if ":" not in line:
             continue
         head, value = line.split(":", 1)
@@ -93,6 +96,8 @@ def parse_report(text: str, default_tz: str = "Europe/Moscow") -> tuple[list[Eve
                 k, v = part.split("=", 1)
                 params[k.strip().upper()] = v.strip('"')
         if name == "BEGIN" and value.strip().upper() == "VEVENT":
+            if current is not None:
+                skipped += 1
             current = {}
         elif name == "END" and value.strip().upper() == "VEVENT":
             if current is not None:
@@ -117,7 +122,7 @@ def parse_report(text: str, default_tz: str = "Europe/Moscow") -> tuple[list[Eve
                     current["status"] = value.strip()
             except Exception:  # noqa: BLE001
                 current["broken"] = True
-    return events, skipped
+    return events, skipped + int(current is not None)
 
 
 def _build(cur: dict) -> Event:

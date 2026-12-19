@@ -213,16 +213,17 @@ def sync_all(c: Ctx):
     return total
 
 
-@api()
+@api("manager")
 def list_conflicts(c: Ctx):
     with tx() as conn:
         return all_(
             conn,
-            "SELECT sc.id, sc.check_in, sc.check_out, sc.summary, sc.detected_at, f.channel,"
-            " coalesce('Номер ' || r.name, 'Категория ' || rt.name) AS target_name, sc.room_id, sc.room_type_id"
+            "SELECT sc.id, sc.feed_id, p.id AS property_id, p.name AS property_name, sc.check_in, sc.check_out, sc.summary, sc.detected_at, f.channel,"
+            " coalesce('Номер ' || r.name, 'Категория ' || rt.name) AS target_name, sc.room_id, sc.room_type_id, coalesce(sc.room_type_id, r.room_type_id) AS category_id"
             " FROM sync_conflicts sc LEFT JOIN rooms r ON r.id = sc.room_id"
             " LEFT JOIN room_types rt ON rt.id = sc.room_type_id LEFT JOIN ical_feeds f ON f.id = sc.feed_id"
-            " WHERE sc.account_id = %s AND NOT sc.resolved ORDER BY sc.check_in",
+            " JOIN properties p ON p.id=coalesce(r.property_id, rt.property_id) AND p.account_id=sc.account_id"
+            " WHERE sc.account_id = %s AND NOT sc.resolved ORDER BY sc.check_in, sc.detected_at",
             (c.account_id,),
         )
 
@@ -230,10 +231,12 @@ def list_conflicts(c: Ctx):
 @api("manager")
 def resolve_conflict(c: Ctx):
     with tx() as conn:
-        n = run(conn, "UPDATE sync_conflicts SET resolved = true WHERE id = %s AND account_id = %s",
-                (parse_uuid(c.path["id"]), c.account_id))
-    if not n:
-        raise ApiError(404, "Конфликт не найден")
+        cid = parse_uuid(c.path["id"])
+        n = run(conn, "UPDATE sync_conflicts SET resolved=true WHERE id=%s AND account_id=%s AND NOT resolved",
+                (cid, c.account_id))
+        if not n:
+            raise ApiError(404, "Конфликт уже закрыт или не найден")
+        audit.record(conn, c.account_id, c.p.user_id, "conflict_resolved", "Конфликт отмечен решённым", "conflict", cid)
 
 
 @api("manager")

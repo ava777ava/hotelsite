@@ -530,3 +530,23 @@
 .booking-resident small { display: block; color: var(--muted); margin-top: 3px; }
 .booking-resident .btn { min-height: 44px; }
 .move-summary .move-row { display: grid; grid-template-columns: 54px minmax(0, 1fr); }
+
+.conflict-panel > p { margin: 0; padding: 0 18px 14px; }
+.conflict-item {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.conflict-item [role=status]:empty { display: none; }
+.conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.conflict-actions .btn { min-height: 44px; }
+.planner .board .conflict-room .b-side,
+.planner .board .conflict-night { background: var(--ochre-soft); color: var(--ochre-ink); }
+.planner .board .conflict-night { box-shadow: inset 0 -3px var(--ochre-ink); }
+.planner .board .bar.conflict-overlap { outline: 2px solid var(--ochre-ink); outline-offset: 1px; }
+@media (max-width: 540px) {
+  .conflict-item { padding: 14px; }
+  .conflict-actions .btn { flex: 1 1 auto; }
+}

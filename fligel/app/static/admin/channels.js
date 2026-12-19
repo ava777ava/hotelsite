@@ -1,5 +1,6 @@
 // Флигель — интерфейс администратора (раздел «площадки»). ES-модуль без сборки.
-import { ago, api, fmtShort, h, icon, pad, qs, state, store, toast } from './core.js';
+import { refreshBadges } from './app.js';
+import { G, addDays, ago, api, h, icon, qs, state, store, toast } from './core.js';
 import { drawSyncState } from './syncstate.js';
 
 // ---------- площадки ----------
@@ -25,6 +26,47 @@ export const CHANNEL_HELP = {
   other: ['Подойдёт любая площадка, которая умеет импорт и экспорт календаря в формате iCal (.ics).'],
 };
 
+function conflictCard(c, labels, reload) {
+  const date = (d) => d.split('-').reverse().join('.');
+  const status = h('div', { class: 'small', role: 'status' });
+  const actions = h('div', { class: 'conflict-actions' });
+  const check = async (resolve) => {
+    if (resolve && !confirm('Вы договорились с гостем или площадкой? Отметка скроет предупреждение. Она не меняет брони и не освобождает номер.')) return;
+    for (const btn of actions.children) btn.disabled = true;
+    status.textContent = resolve ? 'Сохраняем…' : 'Проверяем календарь…';
+    try {
+      if (resolve) {
+        await api('POST', `/api/conflicts/${c.id}/resolve`);
+        toast('Конфликт отмечен решённым');
+      } else {
+        const r = await api('POST', `/api/feeds/${c.feed_id}/sync`);
+        if (r.status !== 'ok') throw new Error(r.message || 'Не удалось обновить календарь');
+        toast(r.message || `Новых броней: ${r.added}. Изменено: ${r.updated}. Отменено: ${r.removed}`, !!r.conflicts);
+      }
+      await reload();
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      for (const btn of actions.children) btn.disabled = false;
+    }
+  };
+  actions.append(h('button', { class: 'btn primary', onclick: () => {
+    state.propertyId = c.property_id;
+    store.set('propertyId', c.property_id);
+    state.boardFrom = addDays(c.check_in, -1);
+    G.boardData = null;
+    const { id, property_id, category_id, room_id, room_type_id, channel, check_in, check_out, target_name } = c;
+    G.focusConflict = { id, property_id, category_id, room_id, room_type_id, channel, check_in, check_out, target_name };
+    location.hash = '#/board';
+  } }, icon('calendar'), 'В шахматке'),
+  c.feed_id ? h('button', { class: 'btn', onclick: () => check(false) }, icon('sync'), 'Обновить календарь') : null,
+  h('button', { class: 'btn ghost', onclick: () => check(true) }, 'Отметить решённым'));
+  return h('article', { class: 'conflict-item' },
+    h('div', {}, h('span', { class: 'pill warn' }, labels[c.channel] || 'Площадка'), ' ', c.property_name),
+    h('strong', {}, c.target_name, ' · ', date(c.check_in), ' — ', date(c.check_out)),
+    c.summary ? h('div', { class: 'muted small' }, c.summary) : null, actions, status);
+}
+
 export async function viewChannels(main) {
   let channel = store.get('channel', 'avito');
   let tab = store.get('ch_tab', 'connect');
@@ -33,7 +75,7 @@ export async function viewChannels(main) {
   main.append(h('div', { class: 'page-head' }, h('h1', {}, 'Площадки'),
     h('button', { class: 'btn', onclick: async (e) => {
       const btn = e.currentTarget; btn.disabled = true;
-      try { const r = await api('POST', '/api/feeds/sync-all'); toast(r.feeds ? `Обновлено календарей: ${r.feeds}. Новых броней: ${r.added}${r.errors ? `, ошибок: ${r.errors}` : ''}` : 'Нет подключённых календарей', r.errors > 0); load(); }
+      try { const r = await api('POST', '/api/feeds/sync-all'); toast(r.feeds ? `Обновлено календарей: ${r.feeds}. Новых броней: ${r.added}${r.conflicts ? `, конфликтов: ${r.conflicts}` : ''}${r.errors ? `, ошибок: ${r.errors}` : ''}` : 'Нет подключённых календарей', r.errors > 0 || r.conflicts > 0); if (content.isConnected) await load(); }
       catch (ex) { toast(ex.message, true); } finally { btn.disabled = false; }
     } }, icon('sync'), 'Обновить всё')),
     h('div', { class: 'seg', style: { marginBottom: '12px' } }, [['connect', 'Подключение'], ['state', 'Состояние синхронизации']].map(([k, l]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; store.set('ch_tab', k); main.innerHTML = ''; viewChannels(main); } }, l))), content);
@@ -57,7 +99,7 @@ export async function viewChannels(main) {
     let status;
     if (!feed) status = h('span', { class: 'pill none' }, 'не подключено');
     else if (feed.last_status === 'error') status = h('span', { class: 'pill bad', title: feed.last_error }, 'ошибка');
-    else if (feed.last_error) status = h('span', { class: 'pill warn', title: feed.last_error }, 'есть конфликты');
+    else if (feed.last_error) status = h('span', { class: 'pill warn', title: feed.last_error }, 'проверьте календарь');
     else status = h('span', { class: 'pill ok' }, 'работает');
     const modeSel = level === 'type' ? h('select', { class: 'input', style: { height: '32px', fontSize: '12.5px', marginTop: '6px' },
       title: 'Как площадка узнаёт о занятости категории',
@@ -79,9 +121,9 @@ export async function viewChannels(main) {
         feed ? h('div', { class: 'muted small' }, 'обновлено: ', ago(feed.last_synced_at)) : null,
         feed ? h('div', { class: 'ch-actions', style: { marginTop: '6px' } },
           h('button', { class: 'btn small', onclick: async (e) => {
-            e.currentTarget.disabled = true;
-            try { const res = await api('POST', `/api/feeds/${feed.id}/sync`); toast(res.status === 'ok' ? `Готово: новых ${res.added}, изменено ${res.updated}, отменено ${res.removed}` : res.message, res.status !== 'ok'); load(); }
-            catch (ex) { toast(ex.message, true); }
+            const btn = e.currentTarget; btn.disabled = true;
+            try { const res = await api('POST', `/api/feeds/${feed.id}/sync`); toast(res.message || (res.status === 'ok' ? `Готово: новых ${res.added}, изменено ${res.updated}, отменено ${res.removed}` : 'Ошибка обновления'), res.status !== 'ok' || !!res.conflicts); await load(); }
+            catch (ex) { toast(ex.message, true); } finally { btn.disabled = false; }
           } }, icon('sync'), 'Обновить'),
           h('button', { class: 'btn small ghost danger', onclick: async () => {
             if (!confirm(`Отключить календарь площадки «${labels[channel]}»? Брони, уже загруженные с неё, останутся в шахматке.`)) return;
@@ -89,26 +131,31 @@ export async function viewChannels(main) {
           } }, 'Отключить')) : null));
   }
 
+  let revision = 0;
   async function load() {
+    const current = ++revision;
     const [data, conflicts] = await Promise.all([
       api('GET', '/api/channels?' + qs({ property_id: state.propertyId })), api('GET', '/api/conflicts')]);
+    if (!content.isConnected || current !== revision) return;
+    refreshBadges();
     state.conflicts = conflicts.length; state.channelIssues = conflicts.length + (state.exportStale || 0);
     const level = levelOverride[channel] || data.levels[channel];
     content.innerHTML = '';
-    if (state.exportStale) {
+    if (tab !== 'state' && state.exportStale) {
       content.append(h('div', { class: 'note', role: 'alert', style: { background: 'var(--ochre-soft)', color: 'var(--ochre-ink)' } },
         `⚠ Площадка не забирала наш календарь больше 6 часов (календарей: ${state.exportStale}). `,
         h('a', { href: '#/channels', onclick: (e) => { e.preventDefault(); store.set('ch_tab', 'state'); main.innerHTML = ''; viewChannels(main); } }, 'Открыть «Состояние синхронизации»')));
     }
     if (conflicts.length) {
-      content.append(h('div', { class: 'card' },
-        h('div', { class: 'card-head' }, h('h2', {}, 'Конфликты: двойное бронирование'), h('span', { class: 'pill bad' }, conflicts.length)),
-        h('div', { class: 'card-pad', style: { paddingTop: '10px' } },
-          h('p', { class: 'muted small', style: { marginTop: 0 } }, 'Площадка продала даты, на которые у вас нет свободного номера. Свяжитесь с гостем площадки или переселите одну из броней, затем отметьте конфликт решённым.'),
-          h('div', { class: 'table-wrap' }, h('table', { class: 'list' }, h('tbody', {}, conflicts.map((c) => h('tr', {},
-            h('td', {}, h('b', {}, c.target_name)), h('td', { class: 'num' }, `${fmtShort(c.check_in)} — ${fmtShort(c.check_out)}`),
-            h('td', {}, data.labels[c.channel] || '—'), h('td', { class: 'muted small' }, c.summary),
-            h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn small', onclick: async () => { await api('POST', `/api/conflicts/${c.id}/resolve`); load(); } }, 'Решено'))))))))));
+      content.append(h('section', { class: 'card conflict-panel' },
+        h('div', { class: 'card-head' }, h('h2', {}, 'Конфликты по всем объектам'), h('span', { class: 'pill bad' }, conflicts.length)),
+        h('p', { class: 'muted small' }, 'Проверьте занятые даты в шахматке. Если освободили номер, обновите календарь площадки, чтобы загрузить бронь.'),
+        conflicts.map((c) => conflictCard(c, data.labels, load))));
+    }
+    if (tab === 'state') {
+      const box = h('div', { class: 'stack' });
+      content.append(box);
+      return drawSyncState(box);
     }
     const tabs = h('div', { class: 'seg', style: { flexWrap: 'wrap' } }, Object.entries(data.labels).map(([k, l]) => {
       const connected = data.rooms.filter((r) => r.channels[k].feed).length + data.room_types.filter((t) => t.channels[k].feed).length;
@@ -137,5 +184,5 @@ export async function viewChannels(main) {
         h('thead', {}, h('tr', {}, [level === 'type' ? 'Категория' : 'Номер', 'Ссылка для площадки (наш календарь)', 'Ссылка с площадки (их календарь)', 'Состояние'].map((t) => h('th', {}, t)))),
         h('tbody', {}, items.map((it) => row(it, level, data.labels)))))));
   }
-  (tab === 'state' ? drawSyncState(content) : load()).catch((ex) => content.append(h('div', { class: 'card empty' }, ex.message)));
+  load().catch((ex) => content.append(h('div', { class: 'card empty' }, ex.message)));
 }
