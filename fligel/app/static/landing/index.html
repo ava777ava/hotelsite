@@ -14,10 +14,11 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
 <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
-<link rel="preload" as="image" href="/static/welcome/guesthouse.webp">
+<link rel="preload" as="image" href="/static/landing/airliner.webp">
 <link rel="stylesheet" href="/static/welcome/welcome.css">
 <link rel="stylesheet" href="/static/landing/landing.css">
-<script src="/static/welcome/house.js" defer></script>
+<link rel="stylesheet" href="/static/landing/flight.css">
+<script src="/static/landing/flight.js" defer></script>
 </head>
 <body class="welcome">
 <header class="site">
@@ -45,7 +46,7 @@
     <div class="wrap">
       <div class="intro">
         <p class="kicker">Управление бронированиями</p>
-        <h1>Все брони<br><em>в одной шахматке</em></h1>
+        <h1>Все брони<br><em>в одном календаре</em></h1>
         <p class="lead">Для гостевых домов, мини-отелей и квартир. Принимайте брони с площадок и своего сайта, следите за заездами и оплатами.</p>
         <div class="cta">
           <a class="wide-button" href="/app/#register">Попробовать бесплатно</a>
@@ -53,7 +54,10 @@
         </div>
         <p class="trust">14 дней бесплатно <span>·</span> Без банковской карты</p>
       </div>
-      <fligel-house></fligel-house>
+      <figure class="voyage" aria-label="Пример синхронизации бронирований с четырьмя площадками">
+        <div class="sky-stage" aria-hidden="true"></div>
+        <button class="flight-control" type="button" hidden aria-label="Приостановить анимацию"></button>
+      </figure>
     </div>
   </section>
   <section class="channels" aria-label="Площадки бронирования">

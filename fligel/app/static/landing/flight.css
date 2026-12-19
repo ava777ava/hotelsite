@@ -1,0 +1,99 @@
+/* Холст 800 × 680 сохраняет координаты перелётов при любом масштабе. */
+.voyage {
+  width: 56%; position: absolute; right: -5%; aspect-ratio: 800 / 680;
+  margin: 0; isolation: isolate; pointer-events: none;
+}
+.sky-stage {
+  width: 800px; height: 680px; transform-origin: left top;
+  position: absolute; left: 0; top: 0; visibility: hidden;
+}
+.sky-stage::before {
+  content: ''; position: absolute; inset: -80px -95px -35px;
+  background: radial-gradient(ellipse closest-side at 52% 49%,#92cfc8 0%,#c7e6de 54%,#d8eae1a1 76%,transparent 100%);
+}
+.voyage svg { display: block; stroke: none; overflow: visible; }
+.voyage .routes { position: absolute; inset: 0; width: 100%; height: 100%; }
+.voyage .sun {
+  position: absolute; top: 71px; left: 190px; width: 155px; height: 155px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 26%,#ffeda7,#ffd265 47%,#f6ae3d 84%);
+  box-shadow: inset -5px -6px 20px #e8913544, inset 3px 3px 9px #ffffca,0 0 60px 20px #ffd77955;
+}
+.voyage .cloud {
+  position: absolute; aspect-ratio: 2; background: url('./cloud.webp') center/contain no-repeat;
+  filter: brightness(1.08) sepia(.06); transform-origin: center;
+}
+.voyage .airliner {
+  position: absolute; left: -240px; top: -216px; width: 480px; height: 432px;
+  background: url('./airliner.webp') 0 0 / 500% 500% no-repeat;
+  will-change: transform;
+}
+.flight-sheet {
+  position: absolute; left: 180px; top: 154px; width: 440px; height: 398px;
+  background: linear-gradient(130deg,#fff,#fffcf5); border-radius: 29px;
+  box-shadow: 0 3px 0 #e7dfce,0 6px 0 #fffdfa,0 9px 0 #ded9cd,0 12px 0 #faf6ed,0 15px 0 #d6cfbb,
+              0 33px 38px -9px #23453738,0 62px 74px -20px #26433326;
+  transform-origin: 50% 75%;
+}
+.flight-month {
+  background: linear-gradient(115deg,#367f6a,#1b5a48 52%,#113d34);
+  height: 88px; padding: 13px 32px 0; border-radius: 28px 28px 0 0; color: white;
+  box-shadow: inset 0 3px 4px #fff4, 0 4px 8px #2344361a;
+  display: flex; align-items: center; justify-content: space-between;
+  font: 580 34px/1 Onest,sans-serif; letter-spacing: -.035em;
+}
+.flight-month small { font-size: 24px; font-weight: 430; letter-spacing: .02em; color: #f6efda; }
+.flight-ring {
+  position: absolute; top: -19px; width: 16px; height: 44px; border-radius: 12px;
+  z-index: 1;
+  background: linear-gradient(90deg,#aa6b2f,#ffcc77 26%,#fff5c1 46%,#dda349 77%,#996120);
+  box-shadow: inset 0 3px 3px #ffe3a3,inset 0 -4px 5px #734018,2px 3px 3px #15302377;
+}
+.flight-ring::before {
+  content: ''; box-sizing: border-box; position: absolute; top: 22px; left: -5px; width: 26px; height: 26px;
+  border: 5px solid #0e362c; border-top-color: transparent; border-radius: 50%; z-index: -1; box-shadow: 0 2px 1px #ffffff38;
+}
+.flight-grid {
+  display: grid; grid-template-columns: repeat(7,58px); grid-template-rows: repeat(6,49px);
+  margin: 5px 17px; font: 520 24px/1 Onest,sans-serif; font-variant-numeric: tabular-nums;
+}
+.flight-grid span { display: grid; place-items: center; z-index: 1; }
+.flight-grid .weekday { color: #78837d; font-size: 18px; font-weight: 460; }
+.flight-grid .off { color: #a96634; }
+.flight-grid .reserved { color: var(--text); font-weight: 670; }
+.flight-grid .stay {
+  height: 41px; margin: 4px 1px; background: var(--fill); border-radius: 12px;
+  box-shadow: inset 0 1px 2px #fff7, inset 0 -2px 1px #0000000c;
+}
+.flight-node {
+  position: absolute; height: 65px; width: 157px; border-radius: 21px; color: #162c2a;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  background: linear-gradient(165deg,#fff,#fffcf6); box-shadow: 0 3px 1px #e8e4d9,0 12px 24px #1e473822;
+  font: 650 22px/1 Onest,sans-serif; letter-spacing: -.04em;
+}
+.flight-node small { display: block; font-size: 15px; font-weight: 500; letter-spacing: -.03em; }
+.flight-node .symbol { width: 30px; height: 30px; }
+.flight-node .done {
+  position: absolute; right: -5px; top: -8px; background: #237351; border: 3px solid #fff;
+  border-radius: 50%; padding: 4px; box-shadow: 0 2px 7px #114e322b;
+}
+.voyage .tick { stroke: #fff; stroke-width: 3; width: 15px; height: 15px; }
+.flight-status {
+  position: absolute; top: 608px; display: flex; align-items: center; justify-content: center;
+  left: 0; right: 0; gap: 11px; font-weight: 540; font-size: 20px; letter-spacing: -.018em;
+}
+.flight-status svg { stroke: var(--evergreen); stroke-width: 1.9; width: 24px; height: 24px; }
+.voyage .flight-control {
+  pointer-events: auto; position: absolute; bottom: 5%; right: 7%;
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 50%; border: 1px solid #1a493a42; background: #fff9;
+}
+.flight-control svg { width: 17px; height: 17px; stroke: var(--evergreen); stroke-width: 2; }
+.flight-control:hover { background: #fff; }
+@media (max-width:1100px) {
+  .voyage { right: -4%; width: 55%; }
+}
+@media (max-width:700px) {
+  .voyage { position: relative; width: min(96%,530px); right: auto; margin: 8px auto 20px; }
+  .flight-status { font-size: 25px; }
+  .voyage .flight-control { bottom: 2%; right: 4%; }
+}

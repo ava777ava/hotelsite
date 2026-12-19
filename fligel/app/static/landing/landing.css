@@ -22,7 +22,6 @@ nav a:hover, footer a:hover { color: var(--bronze); }
 .enter .short, #menu { display: none; }
 .hero { position: relative; overflow: clip; }
 .hero .wrap { position: relative; min-height: clamp(565px, 45vw, 730px); display: flex; align-items: center; }
-.hero fligel-house { position: absolute; right: -10%; width: 77%; bottom: 0; }
 .intro { position: relative; z-index: 1; padding: 78px 0 90px; pointer-events: none; }
 .intro > * { pointer-events: auto; }
 .kicker {
@@ -101,18 +100,13 @@ footer .row { justify-content: space-between; color: var(--stone); font-size: 13
   .intro { animation: emerge .8s ease-out both; }
   @keyframes emerge { from { opacity: 0; transform: translateY(14px); } }
 }
-@media (min-width: 1601px) {
-  .hero fligel-house { --right-edge: transparent; }
-}
 @media (min-width: 701px) and (max-width: 1240px) {
-  .hero fligel-house { --fade-start: 10%; --fade-end: 26%; }
   .cta .wide-button { padding: 0 17px; gap: 12px; font-size: 15px; }
   .cta { gap: 16px; }
 }
 @media (max-width: 1100px) {
   .wrap { width: 91%; }
   .hero .wrap { min-height: 483px; }
-  .hero fligel-house { width: 76%; right: -8%; }
   .intro { padding-block: 55px 68px; }
   h1 { font-size: 6.2vw; }
   .lead { max-width: 41vw; font-size: 16px; }
@@ -123,7 +117,6 @@ footer .row { justify-content: space-between; color: var(--stone); font-size: 13
 @media (min-width: 701px) and (max-width: 980px) {
   .cta { flex-direction: column; align-items: start; gap: 10px; }
   .trust { font-size: 12px; }
-  .hero fligel-house { --fade-start: 15%; --fade-end: 30%; }
 }
 @media (max-width: 850px) {
   .site .row { height: 72px; }
@@ -134,7 +127,6 @@ footer .row { justify-content: space-between; color: var(--stone); font-size: 13
   .actions { gap: 12px; }
   .channels .wrap { justify-content: center; flex-wrap: wrap; column-gap: 20px; padding-block: 20px; }
   .channels span { flex-basis: 100%; text-align: center; }
-  .hero fligel-house { width: 80%; right: -11%; }
   .kicker { font-size: 10px; }
   .lead { max-width: 43vw; }
   .cta { flex-wrap: wrap; gap: 10px; max-width: 42vw; }
@@ -156,7 +148,6 @@ footer .row { justify-content: space-between; color: var(--stone); font-size: 13
   .cta { justify-content: center; max-width: none; margin-top: 22px; }
   .cta .wide-button { min-height: 50px; padding: 0 22px; }
   .trust { font-size: 12px; margin-top: 11px; }
-  .hero fligel-house { position: relative; width: 112%; right: auto; margin: 10px 0 0 -10%; }
   .channels .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: center; }
   .channels span { grid-column: 1/-1; }
   .channels b { font-size: 15px; }

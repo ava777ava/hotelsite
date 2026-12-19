@@ -1719,11 +1719,17 @@ class LandingAndLegalTests(unittest.TestCase):
         sw = self.client.get("/sw.js").text
         for filename in ("welcome.css", "house.js", "access.css", "vane.svg", "guesthouse.webp"):
             path = f"/static/welcome/{filename}"
-            if filename in ("welcome.css", "house.js"):
+            if filename == "welcome.css":
                 self.assertIn(path, home)
             if filename.endswith((".css", ".js")):
                 self.assertIn(path, login)
             self.assertIn(path, sw)
+            self.assertEqual(self.client.get(path).status_code, 200)
+
+        for filename in ("flight.css", "flight.js", "airliner.webp", "cloud.webp"):
+            path = f"/static/landing/{filename}"
+            if filename != "cloud.webp":
+                self.assertIn(path, home)
             self.assertEqual(self.client.get(path).status_code, 200)
 
     def test_legal_pages_are_marked_as_drafts(self):
