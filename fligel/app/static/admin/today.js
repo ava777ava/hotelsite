@@ -12,13 +12,14 @@ export async function viewToday(main) {
   const scope = { value: 'current' };
   const content = h('div');
   const dateInput = h('input', { class: 'input', type: 'date', value: day, style: { width: '160px' }, onchange: (e) => { day = e.target.value || todayISO(); load(); } });
-  main.append(h('div', { class: 'page-head' }, h('h1', {}, 'Заезды и выезды'),
+  main.append(h('div', { class: 'page-head today-head' }, h('h1', {}, 'Сегодня'),
     h('button', { class: 'btn icon', 'aria-label': 'Предыдущий день', onclick: () => { day = addDays(day, -1); dateInput.value = day; load(); } }, icon('left')),
     dateInput,
     h('button', { class: 'btn icon', 'aria-label': 'Следующий день', onclick: () => { day = addDays(day, 1); dateInput.value = day; load(); } }, icon('right')),
     scopeSeg(scope, () => load()),
     h('button', { class: 'btn', onclick: () => { day = todayISO(); dateInput.value = day; load(); } }, 'Сегодня'),
-    h('button', { class: 'btn', onclick: () => lastData && printDaySheet(day, lastData) }, icon('print'), 'Печать')), content);
+    h('button', { class: 'btn mobile-new-book', onclick: () => bookingDrawer({}, load) }, icon('plus'), 'Новая бронь'),
+    h('button', { class: 'btn print-day', onclick: () => lastData && printDaySheet(day, lastData) }, icon('print'), 'Печать')), content);
   const item = (b, kind) => {
     const due = Number(b.total_price) - Number(b.paid_amount);
     return h('div', { class: 'item', onclick: () => bookingDrawer(b, load) },

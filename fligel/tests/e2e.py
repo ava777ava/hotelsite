@@ -66,6 +66,19 @@ def scenario(browser, label, vp, problems):
     except Exception:  # noqa: BLE001
         pass
 
+    if mobile:
+        step("нижняя навигация и новая бронь")
+        mobile_links = page.locator("nav.mobile-nav a").all_inner_texts()
+        if mobile_links[:4] != ["Сегодня", "Шахматка", "Брони", "Гости"]:
+            problems.append(f"[{label}] основные разделы не помещаются в мобильную навигацию: {mobile_links}")
+        page.goto(f"{BASE}/app/#/today")
+        page.locator("button.mobile-new-book").click()
+        page.wait_for_selector(".drawer")
+        if not page.locator(".drawer").get_by_text("Новая бронь").count():
+            problems.append(f"[{label}] быстрая кнопка не открыла создание брони")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".drawer", state="detached")
+
     step("простое меню и модули")
     page.goto(f"{BASE}/app/#/board")
     page.wait_for_selector(".bar, .b-cell, .board", state="attached", timeout=10000)

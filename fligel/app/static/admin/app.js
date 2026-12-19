@@ -58,7 +58,7 @@ export const ROUTES = {
 export const moduleOn = (d) => !d.module || state.me.role === 'landlord' || (state.me.modules || []).includes(d.module);
 export const routeVisible = (d) => moduleOn(d) && (d.roles ? d.roles.includes(state.me.role) : (state.me.role === 'landlord' ? !!d.landlord : (!d.role || can(d.role))));
 export const NAV_GROUPS = [['work', 'Работа'], ['money', 'Деньги'], ['setup', 'Настройка']];
-export const MOBILE_ORDER = ['board', 'today', 'cleaning', 'bookings', 'tasks', 'household', 'guests', 'residents', 'reviews', 'autopilot', 'expenses', 'channels', 'notifications', 'settings', 'integrations', 'billing', 'rates', 'autoprice', 'analytics', 'stats', 'ownerreport', 'audit', 'help', 'profile'];
+export const MOBILE_ORDER = ['today', 'board', 'bookings', 'guests', 'cleaning', 'tasks', 'household', 'residents', 'reviews', 'autopilot', 'expenses', 'channels', 'notifications', 'settings', 'integrations', 'billing', 'rates', 'autoprice', 'analytics', 'stats', 'ownerreport', 'audit', 'help', 'profile'];
 export const LANDLORD_ORDER = ['ownerreport', 'board', 'help', 'profile'];
 export const currentRoute = () => { const home = { housekeeper: 'cleaning', landlord: 'ownerreport' }[state.me?.role] || (window.innerWidth < 860 && can('manager') ? 'today' : 'board'); const r = location.hash.replace(/^#\/?/, '').split('?')[0] || home; return ROUTES[r] ? r : home; };
 
@@ -236,8 +236,8 @@ export function layout(route, main) {
       h('div', { class: 'side-foot' }, h('b', {}, state.me.name), ROLE[state.me.role],
         h('br'), h('button', { onclick: logout }, 'Выйти'), ' · ', h('button', { class: 'desk-only', title: 'Горячие клавиши', onclick: hotkeysDialog }, '⌨'), ' · ', h('button', { title: 'Светлая / тёмная тема', onclick: () => { const dark = getComputedStyle(document.documentElement).colorScheme === 'dark'; store.set('theme', dark ? 'light' : 'dark'); applyTheme(); } }, 'Тема'))),
     h('div', {},
-      h('div', { class: 'mobile-top' }, h('div', { class: 'brand-mark' }),
-        propertySwitcher('prop-switch') || h('div', { class: 'brand-name' }, prop ? prop.name : 'Флигель'),
+      h('div', { class: 'mobile-top' }, h('a', { class: 'mobile-wordmark', href: '#/today', 'aria-label': 'Флигель, сегодня' }, 'Флигель'),
+        propertySwitcher('prop-switch') || h('div', { class: 'brand-name' }, prop ? prop.name : ''),
         bellBtn('', '#fff'), mobileSearchBtn,
         h('button', { class: 'btn small ghost', style: { color: '#fff' }, onclick: logout }, 'Выйти')),
       topBanner(), main),
