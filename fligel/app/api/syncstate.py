@@ -1,7 +1,7 @@
 """Состояние синхронизации площадок и режим отладки (сырые календари)."""
 from starlette.routing import Route
 
-from .. import audit, syncdebug
+from .. import audit, config, syncdebug
 from ..db import all_, one, run, tx
 from ..errors import ApiError
 from ..sync import CHANNEL_LABELS
@@ -15,6 +15,8 @@ def state(c: Ctx):
         rows = syncdebug.state(conn, c.account_id)
         debug = syncdebug.debug_enabled(conn, c.account_id)
     for r in rows:
+        if config.HOME_MODE:
+            r["export_stale"] = False
         r["channel_label"] = CHANNEL_LABELS.get(r["channel"], r["channel"])
     return {"items": rows, "debug": debug, "stale_hours": syncdebug.STALE_EXPORT_HOURS, "keep": syncdebug.SNAPSHOTS_KEEP,
             "keep_days": syncdebug.SNAPSHOTS_DAYS, "stale": sum(1 for r in rows if r["export_stale"])}

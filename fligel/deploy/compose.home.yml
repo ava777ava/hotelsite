@@ -4,6 +4,7 @@ services:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
     environment:
       DB_POOL_MAX: "5"
+      HOME_MODE: "1"
       SYNC_ENABLED: "0"
       PUBLIC_BASE_URL: https://${FLIGEL_LAN_IP:?}:8443
   gateway:

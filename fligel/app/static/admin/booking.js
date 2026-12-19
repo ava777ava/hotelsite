@@ -570,7 +570,7 @@ export async function bookingDrawer(b, onSaved, move = null) {
 
   const remove = !isNew && can('manager') ? h('button', { class: 'btn danger ghost', onclick: async () => {
     const blocked = b.status === 'blocked' && !imported;
-    if (!confirm(blocked ? 'Открыть эти даты для продажи?' : 'Отменить бронь? Номер освободится на всех площадках при следующей синхронизации.')) return;
+    if (!confirm(blocked ? 'Открыть эти даты для продажи?' : 'Отменить бронь? Номер освободится в шахматке. Проверьте доступность на площадках.')) return;
     try {
       await api('DELETE', `/api/bookings/${b.id}`); closeDrawer(); onSaved ? onSaved() : render();
       toastUndo(blocked ? 'Даты открыты' : 'Бронь отменена', () => (blocked

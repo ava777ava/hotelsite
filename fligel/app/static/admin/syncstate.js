@@ -44,7 +44,7 @@ export function rawDrawer(row) {
   openDrawer(`Сырые календари: ${row.channel_label}, ${row.target_name}`, body);
 }
 
-export async function drawSyncState(box) {
+export async function drawSyncState(box, homeMode) {
   box.innerHTML = '';
   const d = await api('GET', '/api/sync/state');
   const isOwner = state.me.role === 'owner';
@@ -66,9 +66,9 @@ export async function drawSyncState(box) {
           h('td', { 'data-l': 'Мы забрали календарь площадки' }, ago(r.last_synced_at), ' ',
             r.last_status === 'error' ? h('span', { class: 'pill bad' }, 'ошибка') : r.last_status === 'ok' ? h('span', { class: 'pill ok' }, 'ок') : null,
             run ? h('div', { class: 'muted small' }, `событий: ${run.events} · эхо отброшено: ${run.echoes} (за 7 дн.: ${Number(r.echoes_7d)})${run.skipped ? ` · не разобрано: ${run.skipped}` : ''}`) : null),
-          h('td', { 'data-l': 'Площадка забрала наш', class: stale ? 'down' : '' }, r.exported_at ? ago(r.exported_at) : 'ещё ни разу',
+          h('td', { 'data-l': 'Площадка забрала наш', class: stale ? 'down' : '' }, homeMode ? 'Недоступно в домашней сети' : r.exported_at ? ago(r.exported_at) : 'ещё ни разу',
             stale ? h('span', { class: 'pill bad', style: { marginLeft: '6px' } }, `> ${d.stale_hours} ч`) : null,
-            h('div', { class: 'muted small' }, r.exported_at ? `раз: ${r.export_count}${r.last_user_agent ? ` · ${r.last_user_agent}` : ''}` : 'вставьте нашу ссылку на площадке')),
+            h('div', { class: 'muted small' }, homeMode ? null : r.exported_at ? `раз: ${r.export_count}${r.last_user_agent ? ` · ${r.last_user_agent}` : ''}` : 'вставьте нашу ссылку на площадке')),
           h('td', { 'data-l': 'Ошибки', class: r.last_status === 'error' ? 'down' : 'muted small' }, r.last_status === 'error' ? r.last_error : (r.errors_24h ? `за сутки: ${r.errors_24h}` : '—')),
           h('td', { style: { textAlign: 'right' } }, isOwner ? h('button', { class: 'btn small', title: 'Последние сохранённые календари этой площадки', onclick: () => rawDrawer(r) }, 'Сырые календари') : null));
       }))))));

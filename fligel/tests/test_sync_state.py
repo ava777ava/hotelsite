@@ -1,5 +1,6 @@
 """Режим отладки и состояние синхронизации: сырые .ics, экран состояния, предупреждение «площадка не забирала наш календарь»."""
 import unittest
+from unittest.mock import patch
 from datetime import date
 
 from test_app import Base, d  # noqa: F401
@@ -28,6 +29,30 @@ class SyncStateTests(Base):
 
     def received(self, feed_id):
         return self.client.get("/api/sync/snapshots", headers=self.ctx["h"], params={"kind": "received", "feed_id": feed_id}).json()["items"]
+
+    def test_home_mode_runs_local_jobs_and_keeps_import_manual(self):
+        h = self.ctx["h"]
+        bid = self.book(self.ctx, self.room, d(12), d(14)).json()["id"]
+        with db.tx() as conn:
+            db.run(conn, "UPDATE bookings SET status='pending', hold_expires_at=now()-interval '1 hour' WHERE id=%s", (bid,))
+        cat = self.client.get("/api/expense-categories", headers=h).json()[0]["id"]
+        rule = self.client.post("/api/expense-recurring", headers=h, json={
+            "category_id": cat, "amount": 500, "day_of_month": 1, "comment": "Интернет"}).json()["id"]
+        with patch.object(config, "HOME_MODE", True), patch.object(config, "SYNC_ENABLED", False):
+            channels = self.client.get("/api/channels", headers=h, params={"property_id": self.ctx["prop"]["id"]}).json()
+            self.assertTrue(channels["home_mode"])
+            self.assertFalse(channels["auto_sync"])
+            fid = self.feed()
+            with patch.object(sync, "claim_due_feeds") as claim, patch.object(notify, "process_outboxes") as send:
+                for _ in range(2):
+                    self.assertEqual(sync.run_once(), 0)
+                claim.assert_not_called()
+                send.assert_not_called()
+            with db.tx() as conn:
+                self.assertEqual(db.one(conn, "SELECT status FROM bookings WHERE id=%s", (bid,))["status"], "cancelled")
+                self.assertEqual(db.one(conn, "SELECT count(*) AS n FROM expenses WHERE recurring_rule_id=%s", (rule,))["n"], 1)
+            result = self.client.post(f"/api/feeds/{fid}/sync", headers=h)
+            self.assertEqual(result.json()["status"], "ok")
 
     def test_received_calendar_is_saved_deduplicated_and_limited_to_ten(self):
         fid = self.feed()

@@ -92,6 +92,7 @@ def channels_overview(c: Ctx):
         else:
             levels[ch] = DEFAULT_LEVEL[ch]
     return {"rooms": rooms, "room_types": types, "levels": levels, "labels": CHANNEL_LABELS,
+            "home_mode": config.HOME_MODE, "auto_sync": config.SYNC_ENABLED,
             "sync_interval_minutes": config.SYNC_INTERVAL_MINUTES}
 
 

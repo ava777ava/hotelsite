@@ -49,4 +49,5 @@ class HomeDeploymentTests(unittest.TestCase):
         port, = services["gateway"]["ports"]
         self.assertEqual((port["host_ip"], str(port["published"])), ("192.168.1.20", "8443"))
         self.assertEqual(services["gateway"]["environment"]["LAN_CIDR"], "192.168.1.0/24")
+        self.assertEqual(services["app"]["environment"]["HOME_MODE"], "1")
         self.assertEqual(services["app"]["environment"]["SYNC_ENABLED"], "0")

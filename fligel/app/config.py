@@ -33,7 +33,8 @@ TOKEN_TTL_HOURS = int(os.environ.get("TOKEN_TTL_HOURS", "720"))
 # Публичный адрес сервиса: из него строятся ссылки iCal для площадок
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
 SYNC_INTERVAL_MINUTES = int(os.environ.get("SYNC_INTERVAL_MINUTES", "15"))
-SYNC_ENABLED = os.environ.get("SYNC_ENABLED", "1") == "1"
+HOME_MODE = os.environ.get("HOME_MODE", "0") == "1"
+SYNC_ENABLED = not HOME_MODE and os.environ.get("SYNC_ENABLED", "1") == "1"
 # Сколько минут держать номер за неоплаченной прямой бронью (когда подключена оплата)
 HOLD_MINUTES = int(os.environ.get("HOLD_MINUTES", "30"))
 # Через сколько часов неподтверждённая заявка с сайта сама снимается и освобождает номер (0 = не снимать).

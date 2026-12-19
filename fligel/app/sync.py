@@ -364,6 +364,11 @@ def expire_holds() -> int:
 
 def run_once() -> int:
     expire_holds()
+    if config.HOME_MODE:
+        # Локальные операции без опроса площадок и отправки внешних уведомлений.
+        generate_due_expenses()
+        syncdebug.purge_old()
+        return 0
     try:
         automation.run_due()
     except Exception:
@@ -428,7 +433,7 @@ SCHEDULER_STALE_AFTER = 300.0
 
 def scheduler_alive() -> bool:
     """Для /health: жив ли фоновый планировщик синхронизации (не завис ли поток)."""
-    if not config.SYNC_ENABLED:
+    if not (config.SYNC_ENABLED or config.HOME_MODE):
         return True
     return _last_tick_at is not None and (time.monotonic() - _last_tick_at) < SCHEDULER_STALE_AFTER
 
@@ -454,7 +459,10 @@ class Scheduler:
 
     def _loop(self) -> None:
         global _last_tick_at
-        log.info("Синхронизация календарей запущена, интервал %s мин", config.SYNC_INTERVAL_MINUTES)
+        if config.HOME_MODE:
+            log.info("Запущены локальные задачи домашнего сервера")
+        else:
+            log.info("Синхронизация календарей запущена, интервал %s мин", config.SYNC_INTERVAL_MINUTES)
         while not self._stop.is_set():
             try:
                 run_once_exclusive()
