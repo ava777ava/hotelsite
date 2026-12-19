@@ -1,0 +1,31 @@
+services:
+  app:
+    ports: !reset []
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    environment:
+      DB_POOL_MAX: "5"
+      SYNC_ENABLED: "0"
+      PUBLIC_BASE_URL: https://${FLIGEL_LAN_IP:?}:8443
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${FLIGEL_LAN_IP:?}:8443:443"
+    environment:
+      NO_PROXY: "app,localhost,127.0.0.1"
+      no_proxy: "app,localhost,127.0.0.1"
+      LAN_IP: ${FLIGEL_LAN_IP:?}
+      LAN_CIDR: ${FLIGEL_LAN_CIDR:?}
+    volumes:
+      - ./deploy/Caddyfile.home:/etc/caddy/Caddyfile:ro
+      - home_tls:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+volumes:
+  home_tls:

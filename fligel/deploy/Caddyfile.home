@@ -1,0 +1,10 @@
+{
+	auto_https disable_redirects
+	default_sni {$LAN_IP}
+}
+https://{$LAN_IP} {
+	tls internal
+	@outside not remote_ip {$LAN_CIDR}
+	respond @outside 403
+	reverse_proxy app:8000
+}

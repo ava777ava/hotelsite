@@ -8,21 +8,26 @@
 # Работает как с docker compose (по умолчанию для этого проекта), так и с обычной
 # установкой PostgreSQL — во втором случае просто использует DATABASE_URL из .env.
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")/.."
 [ -f .env ] && set -a && source .env && set +a
 
 BACKUP_DIR="${FLIGEL_BACKUP_DIR:-$(pwd)/backups}"
 KEEP="${FLIGEL_BACKUP_KEEP:-14}"
+[[ "$KEEP" =~ ^[1-9][0-9]{0,5}$ ]] || { echo "FLIGEL_BACKUP_KEEP должен быть от 1 до 999999"; exit 1; }
 mkdir -p "$BACKUP_DIR"
+exec 9>"$BACKUP_DIR/.backup.lock"
+flock -n 9 || { echo "Копирование уже выполняется"; exit 1; }
 
 STAMP=$(date +%Y-%m-%d_%H-%M-%S)
 FILE="$BACKUP_DIR/fligel_$STAMP.sql.gz"
-TMP="$FILE.tmp"
+[[ ! -e "$FILE" ]] || { echo "Копия за эту секунду уже есть"; exit 1; }
+TMP=$(mktemp "$FILE.tmp.XXXXXXXX")
 
 cleanup() { rm -f "$TMP"; }
 trap cleanup EXIT
 
-if docker compose ps db 2>/dev/null | grep -qi "running\|Up"; then
+if [[ -n "$(docker compose ps -q --status running db 2>/dev/null)" ]]; then
   echo "Бэкап через docker compose (сервис db)…"
   docker compose exec -T db pg_dump -U "${POSTGRES_USER:-fligel}" "${POSTGRES_DB:-fligel}" | gzip > "$TMP"
 else
@@ -35,9 +40,13 @@ mv "$TMP" "$FILE"
 trap - EXIT
 echo "Бэкап сохранён: $FILE ($(du -h "$FILE" | cut -f1))"
 
-COUNT=$(find "$BACKUP_DIR" -maxdepth 1 -name 'fligel_*.sql.gz' | wc -l)
-if [ "$COUNT" -gt "$KEEP" ]; then
-  # shellcheck disable=SC2012
-  ls -1t "$BACKUP_DIR"/fligel_*.sql.gz | tail -n "+$((KEEP + 1))" | xargs -r rm -f
-  echo "Старые бэкапы удалены, оставлено последних: $KEEP"
-fi
+# В именах есть дата и время. Всегда сохраняем только что созданную копию.
+shopt -s nullglob
+files=("$BACKUP_DIR"/fligel_????-??-??_??-??-??.sql.gz)
+remaining=${#files[@]}
+for old in "${files[@]}"; do
+  (( remaining > KEEP )) || break
+  [[ "$old" != "$FILE" ]] || continue
+  rm -f -- "$old"
+  remaining=$((remaining - 1))
+done

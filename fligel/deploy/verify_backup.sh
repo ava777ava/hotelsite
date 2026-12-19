@@ -7,6 +7,7 @@
 # По расписанию (cron): раз в неделю — ставится скриптом deploy/setup.sh (воскресенье, 04:00).
 # Рабочую базу НЕ трогает (кроме одной записи с результатом). Код возврата 0 — бэкап в порядке, 1 — нет.
 set -uo pipefail
+umask 077
 cd "$(dirname "$0")/.."
 _URL_FROM_ENV="${DATABASE_URL:-}"
 [ -f .env ] && set -a && source .env && set +a
@@ -14,11 +15,11 @@ _URL_FROM_ENV="${DATABASE_URL:-}"
 
 BACKUP_DIR="${FLIGEL_BACKUP_DIR:-$(pwd)/backups}"
 FILE="${1:-$(ls -1t "$BACKUP_DIR"/fligel_*.sql.gz 2>/dev/null | head -n 1)}"
-TMPDB="fligel_verify_$(date +%s)"
+TMPDB="fligel_verify_$(date +%s)_$$_$RANDOM"
 DB="${POSTGRES_DB:-fligel}"
 PGU="${POSTGRES_USER:-fligel}"
 
-if docker compose ps db 2>/dev/null | grep -qi "running\|Up"; then
+if [[ -n "$(docker compose ps -q --status running db 2>/dev/null)" ]]; then
   PSQL_ADMIN=(docker compose exec -T db psql -U "$PGU" -d postgres -v ON_ERROR_STOP=1 -qtAX)
   PSQL_TMP=(docker compose exec -T db psql -U "$PGU" -d "$TMPDB" -v ON_ERROR_STOP=1 -qtAX)
   PSQL_PROD=(docker compose exec -T db psql -U "$PGU" -d "$DB" -v ON_ERROR_STOP=1 -qtAX)
@@ -34,14 +35,15 @@ RESULT_OK=false
 MESSAGE=""
 ACCOUNTS=0
 BOOKINGS=0
-cleanup() { "${PSQL_ADMIN[@]}" -c "DROP DATABASE IF EXISTS \"$TMPDB\" WITH (FORCE)" >/dev/null 2>&1 || true; }
+created=false
+cleanup() { "$created" && "${PSQL_ADMIN[@]}" -c "DROP DATABASE IF EXISTS \"$TMPDB\" WITH (FORCE)" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 record() {  # записываем результат в рабочую базу (виден в /health)
   local json
   json=$(printf '{"ok": %s, "at": "%s", "file": "%s", "accounts": %s, "bookings": %s, "message": "%s"}' \
     "$RESULT_OK" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(basename "${FILE:-нет}")" "$ACCOUNTS" "$BOOKINGS" "$MESSAGE")
-  "${PSQL_PROD[@]}" -c "INSERT INTO service_state (key, value) VALUES ('backup_check', \$j\$${json}\$j\$) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()" >/dev/null 2>&1 \
+  "${PSQL_PROD[@]}" -v result="$json" <<< "INSERT INTO service_state (key, value) VALUES ('backup_check', :'result') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()" >/dev/null 2>&1 \
     || echo "Не удалось записать результат проверки в базу (проверьте доступ)"
   echo "$json"
 }
@@ -53,7 +55,8 @@ gzip -t "$FILE" 2>/dev/null || fail "файл бэкапа повреждён (�
 
 echo "Проверяю $FILE → временная база $TMPDB"
 "${PSQL_ADMIN[@]}" -c "CREATE DATABASE \"$TMPDB\"" >/dev/null || fail "не удалось создать временную базу (нужны права CREATEDB)"
-gunzip -c "$FILE" | "${PSQL_TMP[@]}" >/dev/null 2>/tmp/fligel_verify_err.txt || fail "восстановление завершилось ошибкой: $(head -c 200 /tmp/fligel_verify_err.txt | tr '\n"' '  ')"
+created=true
+gunzip -c "$FILE" | "${PSQL_TMP[@]}" >/dev/null || fail "восстановление завершилось ошибкой"
 
 ACCOUNTS=$("${PSQL_TMP[@]}" -c "SELECT count(*) FROM accounts") || fail "в восстановленной базе нет таблицы accounts"
 BOOKINGS=$("${PSQL_TMP[@]}" -c "SELECT count(*) FROM bookings") || fail "в восстановленной базе нет таблицы bookings"
