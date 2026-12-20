@@ -174,6 +174,11 @@ def run(browser, base, width):
         page.get_by_role("button", name=name, exact=True).click()
 
     bar = page.locator(".bar").filter(has_text="Пробная бронь")
+    expect(page.locator(".rate-label").first).to_be_visible()
+    page.locator(".board-key-button").click()
+    expect(page.locator(".board-key")).to_contain_text("Нужна уборка")
+    click("Понятно")
+    expect(page.locator(".board-key")).to_have_count(0)
     check_gestures(ctx, page, bar, rooms, mobile, today)
     if mobile:
         bar.tap()

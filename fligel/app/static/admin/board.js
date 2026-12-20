@@ -141,6 +141,7 @@ export async function viewBoard(main) {
           store.set('board_hidden', JSON.stringify([...hidden])); load();
         } }, t.name)));
       }
+      typeFilter.append(h('div', { class: 'source-key' }, sourceKey()));
       card.append(drawBoard({ ...data, room_types: visible }, load, focus));
       if (reveal) {
         reveal = false;
@@ -155,6 +156,25 @@ export async function viewBoard(main) {
   };
   load();
   autoRefresh(load);
+}
+
+const roomStatuses = ['dirty', 'cleaning', 'inspect', 'repair'];
+const boardSources = ['direct', 'manual', 'avito', 'yandex', 'sutochno', 'ostrovok'];
+function sourceKey() {
+  return boardSources.map((s) => h('span', {}, h('i', { style: { background: `var(--src-${s})` } }), SOURCE[s]));
+}
+
+function showBoardKey() {
+  openModal('Обозначения в шахматке', h('div', { class: 'board-key stack' },
+    h('div', { class: 'key-example' },
+      h('div', { class: 'key-rate' }, h('b', {}, '2'), '3 500'),
+      h('div', {}, h('b', {}, '2 свободных номера'), h('div', { class: 'muted small' }, '3 500 ₽ за ночь. В масштабе «3 мес» показано только количество.'))),
+    h('div', {}, h('h3', {}, 'Откуда бронь'), h('div', { class: 'key-grid' }, sourceKey())),
+    h('div', {}, h('h3', {}, 'Состояние номера'),
+      h('div', { class: 'key-grid' }, roomStatuses.map((status) =>
+        h('span', {}, h('i', { class: `hk-dot hk-${status}` }), HK[status])))),
+    h('div', { class: 'muted small' }, 'Полосатая бронь ждёт подтверждения. Штриховка в строке цен означает, что продажи закрыты.')),
+  [h('button', { class: 'btn primary', onclick: () => closeModal(true) }, 'Понятно')]);
 }
 
 // Перенос брони перетаскиванием (в другой номер и/или на другие даты) и изменение длины за
@@ -492,7 +512,7 @@ export function drawBoard(data, reload, focus = null) {
   };
   const board = h('div', { class: 'board' + (cellW < 30 ? ' compact' : '') });
   // заголовок с датами
-  const headRow = h('div', { class: 'b-row b-head' }, h('div', { class: 'b-side' }, 'Номер'));
+  const headRow = h('div', { class: 'b-row b-head' }, h('button', { type: 'button', class: 'b-side board-key-button', title: 'Обозначения в шахматке', 'aria-label': 'Номер и обозначения в шахматке', onclick: showBoardKey }, 'Номер', icon('help')));
   days.forEach((d, i) => {
     const dt = parseISO(d);
     const dnote = (data.date_notes || {})[d];
@@ -531,7 +551,8 @@ export function drawBoard(data, reload, focus = null) {
   data.room_types.forEach((t) => {
     const roomIds = new Set(t.rooms.map((r) => r.id));
     const typeRow = h('div', { class: 'b-row b-type' },
-      h('div', { class: 'b-side', title: t.name }, h('span', {}, t.name), h('span', { class: 'muted small num' }, t.rooms.length)));
+      h('div', { class: 'b-side', title: t.name }, h('span', { class: 'category-name' }, t.name), h('span', { class: 'category-count' }, t.rooms.length),
+        h('span', { class: 'rate-label' }, cellW < 30 ? 'Свободно' : 'Цена, ₽')));
     days.forEach((d) => {
       const rate = t.rates[d];
       const price = rate?.price ?? t.base_price;
@@ -602,8 +623,9 @@ export function drawBoard(data, reload, focus = null) {
         bindBarDrag(bar, b, room, draggable, { days, cellW, roomRows, reload });
         track.append(bar);
       });
+      const status = roomStatuses.includes(room.hk_status) ? HK[room.hk_status] : null;
       board.append(h('div', { class: 'b-row b-room' + (target ? ' conflict-room' : '') },
-        h('div', { class: 'b-side' }, h('span', {}, room.name, ['dirty', 'cleaning', 'inspect', 'repair'].includes(room.hk_status) ? h('i', { class: `hk-dot hk-${room.hk_status}`, title: `${HK[room.hk_status]}${room.hk_note ? ': ' + room.hk_note : ''}` }) : null), h('span', { class: 'rt' }, t.name)), track));
+        h('div', { class: 'b-side' }, h('span', {}, room.name, status ? h('i', { class: `hk-dot hk-${room.hk_status}`, title: `${HK[room.hk_status]}${room.hk_note ? ': ' + room.hk_note : ''}` }) : null), h('span', { class: 'rt' }, status || t.name)), track));
     });
   });
 
@@ -612,7 +634,7 @@ export function drawBoard(data, reload, focus = null) {
   const noteEntries = Object.entries(data.date_notes || {}).sort();
   const notesBox = noteEntries.length ? h('div', { class: 'date-notes' }, noteEntries.map(([d, t]) => h('span', { class: 'date-note', onclick: () => can('manager') && dateNoteDialog(d, t, reload) }, h('b', {}, fmtDate(d)), ` — ${t}`))) : null;
   const legend = h('div', { class: 'legend' },
-    ['direct', 'manual', 'avito', 'yandex', 'sutochno', 'ostrovok'].map((s) => h('span', {}, h('i', { class: 'dot', style: { background: `var(--src-${s})` } }), SOURCE[s])),
+    boardSources.map((s) => h('span', {}, h('i', { class: 'dot', style: { background: `var(--src-${s})` } }), SOURCE[s])),
     h('span', {}, h('i', { class: 'dot', style: { background: 'repeating-linear-gradient(135deg,#9AA296 0 3px,#C9CEC5 3px 6px)' } }), 'Даты закрыты'),
     h('span', {}, 'Штриховка — заявка, ждёт подтверждения'),
     can('manager') ? h('span', { style: { marginLeft: 'auto' } }, matchMedia('(pointer: coarse)').matches
